@@ -1,0 +1,439 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>JNR Stair and Railing</title><style>
+/* Written for SketchUp 2020's browser (Chrome 64): grid-gap, no flex gap. */
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:13px/1.45 "Segoe UI",Arial,sans-serif;color:#1a1a1a;background:#fff}
+input,select,button{font:inherit;color:inherit;height:30px;border:1px solid #8f8f8f;border-radius:3px;background:#fff;padding:0 8px;width:100%;min-width:0;margin:0}
+button{cursor:pointer}button:hover{background:#f1f1f1}button:disabled{color:#9a9a9a;border-color:#ccc;cursor:default;background:#fff}
+button.main{background:#cf0072;border-color:#cf0072;color:#fff;font-weight:600;height:38px}button.main:hover{background:#b30063}
+:focus{outline:2px solid #cf0072;outline-offset:1px}.mouse button:focus,.mouse summary:focus{outline:none}
+input[type=checkbox]{width:17px;height:17px;padding:0}
+header{padding:12px 14px;background:#f4f3f1;border-bottom:1px solid #d9d7d3}
+header h1{font-size:15px;margin:0}header p{margin:2px 0 8px;color:#444}
+.barr{height:8px;background:#dcdad6;margin:0 0 10px;border-radius:2px;overflow:hidden}.barr i{display:block;height:100%;background:#cf0072}
+.b2,.b3{display:grid;grid-gap:6px}.b2{grid-template-columns:1fr 1fr}.b3{grid-template-columns:1fr 1fr 1fr}.mt{margin-top:6px}
+nav{display:grid;grid-template-columns:1fr 1.2fr 1fr;border-bottom:1px solid #d9d7d3}
+nav button{border:0;border-radius:0;height:38px;border-bottom:3px solid transparent}nav button[aria-selected=true]{border-bottom-color:#cf0072;font-weight:600}
+section{padding:12px 14px;border-bottom:1px solid #e6e4e0}h2{font-size:13px;font-weight:600;margin:0 0 8px}
+.f{display:grid;grid-template-columns:1fr 150px;grid-gap:3px 8px;align-items:center;margin-bottom:7px}
+.f small,.hint{grid-column:1/-1;color:#5c5c5c;font-size:12px;margin:0}.f small.err{color:#b80f0f;font-weight:600}.f.bad input{border-color:#b80f0f}
+.lnk{display:inline;width:auto;height:auto;border:0;padding:0;background:none;color:#a8005d;text-decoration:underline}
+.h{margin-bottom:8px}.h>span{display:block;margin-bottom:3px}.h>div{display:grid;grid-gap:4px;grid-template-columns:1fr 78px 48px}.h.nolev>div{grid-template-columns:1fr 60px}.h.nolev select{display:none}
+.seg{display:grid;grid-template-columns:1fr 1fr 1fr}.seg button{border-radius:0;margin-left:-1px;padding:0}.seg button[aria-pressed=true]{background:#1a1a1a;color:#fff}
+.run{display:grid;grid-template-columns:1fr 34px 34px;grid-gap:4px;align-items:center;margin-bottom:4px}.run button{padding:0;font-size:16px}
+details{border-bottom:1px solid #e6e4e0}summary{padding:10px 14px;cursor:pointer;font-weight:600}summary span{font-weight:400;color:#5c5c5c;float:right;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}details>div{padding:2px 14px 10px}
+.warn{background:#fff3cd;border-bottom:1px solid #e3cf86;padding:10px 14px}.warn p{margin:0 0 8px}
+.info{background:#f4f3f1;padding:10px 14px;border-bottom:1px solid #d9d7d3}.info p{margin:0 0 8px}.info p:last-child{margin:0}
+#checks p{margin:0 0 5px;padding-left:16px;position:relative}#checks p:before{content:"";position:absolute;left:2px;top:6px;width:7px;height:7px;border-radius:50%;background:#777}#checks p.bad:before{background:#c81d1d}#checks p.ok:before{background:#23883c}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);grid-gap:6px}.card{height:auto;padding:5px;text-align:center;line-height:1.25;font-size:12px;overflow:hidden}.card svg{display:block;width:100%;height:54px;margin-bottom:3px}.card[aria-pressed=true]{border-color:#cf0072;box-shadow:inset 0 0 0 1px #cf0072}
+svg .pf{fill:#5f5d59;stroke:#1a1a1a;fill-rule:evenodd}svg .st{fill:#dedbd4;stroke:#8d8a84}
+.np{display:grid;grid-template-columns:1fr 96px;grid-gap:10px;margin-bottom:8px;align-items:center}.np>svg{width:100%;height:120px;background:#f7f6f4}.a9{display:grid;grid-template-columns:repeat(3,1fr);grid-gap:3px}.a9 button{height:26px;padding:0}.a9 button[aria-pressed=true]{background:#1a1a1a}
+.tog{display:grid;grid-template-columns:repeat(4,1fr);grid-gap:4px;margin-bottom:8px}.tog button{padding:0}.tog button[aria-pressed=true]{background:#1a1a1a;color:#fff}
+#gev{width:100%;height:130px;background:#f7f6f4;display:block;margin-bottom:8px}svg .gl{fill:none;stroke:#2f8a45;stroke-width:1.5}svg text{font-size:9px;fill:#444}
+.lib{display:grid;grid-template-columns:1fr 52px 70px;grid-gap:4px;align-items:center;margin-bottom:4px}.lib span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lib button{padding:0}
+main{padding-bottom:54px}
+#apply{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:1fr auto 84px;grid-gap:8px;align-items:center;padding:8px 14px;background:#f4f3f1;border-top:1px solid #bdbab4;z-index:2}#ap_t{overflow:hidden;line-height:1.25;max-height:34px;color:#444}#apply.wait #ap_t,#apply.bad #ap_t{font-weight:600;color:#1a1a1a}#apply.bad #ap_t{color:#b80f0f}#apply.done #ap_t{color:#1c6e30}#apply button.main{height:30px}#ap{grid-column:3}
+#toast{z-index:3;position:fixed;left:10px;right:10px;bottom:58px;background:#1a1a1a;color:#fff;padding:9px 12px;border-radius:4px}
+.b3 button.main{height:30px}
+.rail{border:1px solid #d3d0cb;border-radius:4px;padding:8px;margin-bottom:8px}.rail>b{display:block;margin-bottom:6px}.g4{display:grid;grid-template-columns:repeat(4,1fr);grid-gap:5px}.g4 label{font-size:11.5px;color:#444}.g4 input{padding:0 5px}.sh{display:grid;grid-template-columns:44px 1fr 62px;grid-gap:6px;margin-bottom:6px;align-items:center}.sh svg{width:44px;height:30px}
+#prev{width:100%;height:150px;background:#f7f6f4;display:block}#prev .r{fill:#5f5d59}#prev .g{fill:#96c3dc;opacity:.45}#prev .fl{fill:#dedbd4}#prev text{font-size:11px;fill:#444}
+#ends .b3 button{padding:0 2px}
+#switch{display:grid;grid-template-columns:1fr 1fr 58px;grid-gap:6px;padding:8px 14px;background:#fff;border-bottom:1px solid #d9d7d3}#switch [aria-pressed=true]{background:#1a1a1a;border-color:#1a1a1a;color:#fff;font-weight:600}
+</style></head><body>
+<div id="switch"><button id="to_stair" aria-pressed="true">Stair</button><button id="to_rail" aria-pressed="false">Railing</button><button id="help" title="How it all works, with pictures">Help</button></div>
+<main></main>
+<div id="apply"><span id="ap_t" role="status">Everything is applied</span><button id="ap_use" hidden></button><button id="ap" disabled title="Enter does the same">Apply</button></div>
+<div id="toast" role="status" hidden></div>
+<!-- One page at a time is in the document, so both may use the same names. -->
+<script id="h_stair" type="text/html">
+<div id="inside" class="warn" hidden><p id="intext"></p><button id="leave">Done</button></div>
+<header id="idle"><h1 id="who"></h1><p id="sum"></p><div class="barr" id="bar"><i></i></div><button class="main" id="go" style="margin-bottom:6px">Continue</button><div class="b3"><button id="new_stair">Draw stair</button><button id="new_ramp">Draw ramp</button><button id="new_slab" title="Click the edges that should carry a profile">Slab edge</button></div><button id="new_from" class="mt">From a drawing</button><p class="hint mt" id="fromh">Select a line, or one face for each step, and press this. Or press it first and click them.</p></header>
+<header id="busy" hidden><h1 id="bt">Drawing a stair</h1><p id="step"></p><div class="barr"><i id="bi"></i></div><div class="b3"><button id="t_finish" title="Enter">Finish here</button><button id="t_back" title="Backspace">Step back</button><button id="t_cancel" title="Esc">Cancel</button></div><div class="b2 mt" id="fromo"><button id="from_turn" title="Tab">Other way up</button><button id="from_fit">Fit</button></div><p class="hint mt" id="keys">Arrow keys lock a direction. Shift holds it. Type a length, or 9r for nine risers.</p></header>
+<nav role="tablist"><button role="tab" id="tabS" aria-selected="true">This stair</button><button role="tab" id="tabT" aria-selected="false">Type</button><button role="tab" id="tabP" aria-selected="false">Profiles</button></nav>
+<div id="pS">
+<section><h2><label for="use_type">Type</label></h2><select id="use_type"></select></section>
+<section id="shape"><h2>Shape</h2><button id="ed_drag">Edit shape</button><button id="ed_line" class="mt">Line up an edge</button><div class="b2 mt"><button id="ed_add">Add landing</button><button id="ed_remove">Remove landing</button></div><button id="ed_combine" class="mt">Combine with another</button><button id="add_rail" class="mt">Add railing to both sides</button><div id="shaped"><button id="sh_plan" class="main">Edit its faces</button><div class="f mt"><label for="sh_body">Made as</label><select id="sh_body"><option value="slab">Steps on a slab</option><option value="treads">Loose treads</option></select></div></div><p class="hint mt" id="edh"></p></section>
+<section><h2>Height</h2>
+<div class="h"><span>Bottom, mm</span><div><select id="blev" aria-label="Bottom level"></select><input id="base" aria-label="Bottom height"><button data-pick="base" title="Click a point in the model">Pick</button></div></div>
+<div class="h"><span>Top, mm</span><div><select id="tlev" aria-label="Top level"></select><input id="top" aria-label="Top height"><button data-pick="top" title="Click a point in the model">Pick</button></div></div>
+<p class="hint" id="rise"></p><p class="hint" id="herr" style="color:#b80f0f;font-weight:600"></p>
+<div class="f mt" id="fc"><label for="from_click">Bottom is where I click</label><input id="from_click" type="checkbox"></div></section>
+<section id="size"><h2>Size</h2><div id="own"></div><button id="list" class="mt">Save parts list for Excel</button>
+<div class="f"><span>Draw line</span><div class="seg" id="align"><button data-v="left">Left</button><button data-v="center">Centre</button><button data-v="right">Right</button></div><small>The edge that stays put when the width changes.</small></div></section>
+<section id="steps"><h2>Steps in each run</h2><div id="runs"></div><p class="hint" id="rhint"></p></section>
+<section><div class="f" style="margin:0;grid-template-columns:1fr 34px"><span>Compare with a building code</span><button id="q" aria-expanded="false" aria-label="Compare with a building code">?</button></div>
+<div id="ref" hidden class="mt"><select id="code" aria-label="Building code"></select><div id="checks" class="mt"></div><p class="hint">For reference only. It never changes or limits the stair.</p></div></section>
+</div>
+<div id="pE" hidden></div>
+<div id="pT" hidden>
+<div class="info"><p id="users"></p></div>
+<section><div class="f" style="grid-template-columns:1fr 70px;margin:0"><input id="name" aria-label="Type name"><button id="rename">Rename</button></div>
+<button id="keep" class="mt"></button><div class="b2 mt"><button id="copy">Duplicate</button><button id="delete">Delete</button></div></section>
+<div class="info" id="faced" hidden><p>A stair made from faces is always built as a slab or as loose treads. Steel and wood parts are for stairs that were drawn.</p></div>
+<div id="groups"></div>
+<section><h2>My library on this computer</h2><div id="tlib"></div><p class="hint">To share types with someone else, send them as a file.</p><div class="b2 mt"><button id="save">Save to file</button><button id="load">Load from file</button></div></section>
+</div>
+<div id="pP" hidden>
+<section><button class="main" id="pr_new">Make a profile from a face</button><p class="hint mt">Draw a closed shape at its real size, then click it. Upright or flat on the ground both work.</p></section>
+<section><h2>In this model</h2><div class="cards" id="plist"></div></section>
+<section id="pd"><h2 id="pname"></h2><div class="f" style="grid-template-columns:1fr 70px"><input id="pn" aria-label="Profile name"><button id="pr_rename">Rename</button></div>
+<div id="psize"></div><div class="b2"><button id="pflip">Flip front to back</button><button id="pturn">Turn 90°</button><button id="pupd" title="Pick a new face for this profile">Replace with a face</button><button id="pplace" title="Puts the outline in the model so you can redraw it">Place outline</button><button id="pcopy">Duplicate</button><button id="pdel">Delete</button></div>
+<button id="pkeep" class="mt"></button><p class="hint mt" id="puse"></p></section>
+<section><h2>My library on this computer</h2><div id="plib"></div><p class="hint">Saved profiles appear here in every model. Stairs and railings share them.</p></section>
+</div>
+
+</script>
+<script id="h_rail" type="text/html">
+<div id="inside" class="warn" hidden><p id="intext"></p><button id="leave">Done</button></div>
+<header id="idle"><h1 id="who"></h1><p id="sum"></p><button id="draw">Draw railing</button><p class="hint mt" id="how">Select a stair, a ramp, lines or a face first and this adds the railing at once. Otherwise you point or draw.</p></header>
+<header id="busy" hidden><h1 id="bt"></h1><p id="step"></p><div class="b3"><button id="t_finish" title="Enter">Finish here</button><button id="t_back" title="Backspace">Step back</button><button id="t_cancel" title="Esc">Cancel</button></div></header>
+<nav role="tablist"><button role="tab" id="tabS" aria-selected="true">This railing</button><button role="tab" id="tabT" aria-selected="false">Type</button><button role="tab" id="tabP" aria-selected="false">Profiles</button></nav>
+<div id="pS"><section><h2><label for="use_type">Type</label></h2><select id="use_type"></select></section>
+<div class="warn" id="tight" hidden><p id="tight_t"></p><button id="tight_b"></button></div><section id="place"><h2>Path</h2><p id="where"></p><button id="path_edit" class="main">Edit path</button><button id="flip" class="mt">Switch side</button><button id="restore" class="mt">Bring back removed parts</button><p class="hint mt" id="phint"></p></section><section id="tips"><h2>Posts and ends</h2><p class="hint" id="tiph"></p><div id="tipb" class="mt"></div><div class="f" title="Looks up to 500 mm below the line, and cuts the posts to the slope that is there. Off keeps them at the height of the line."><label for="ground">Stand on the surface below</label><input id="ground" type="checkbox"></div><button id="stand" title="The posts over a face get longer or shorter to stand on it, however far it is. They follow when it moves."></button><button id="unstand" class="mt">Let go of the picked face</button></section><section><h2>Offsets</h2><div id="liftb"></div></section>
+<section id="ends"><h2>Rail cuts</h2><div class="b3"><button id="op_trim">Trim or extend</button><button id="op_split">Split rails</button><button id="op_join">Join rails</button></div><button id="ends_off" class="mt">Remove all trims, cuts and joins</button></section>
+<section id="qty"><h2>Quantities</h2><div id="counts"></div><button id="list">Save parts list for Excel</button></section></div>
+<div id="pT" hidden><div class="info"><p id="users"></p></div>
+<section><div class="f" style="grid-template-columns:1fr 70px;margin:0"><input id="name" aria-label="Type name"><button id="rename">Rename</button></div><button id="keep" class="mt"></button><div class="b2 mt"><button id="copy">Duplicate</button><button id="delete">Delete</button></div></section>
+<svg id="prev" viewBox="0 0 340 150" role="img" aria-label="Side view of this type on level ground"></svg>
+<details open><summary>Rails<span id="s_r"></span></summary><div><div id="rails"></div><button id="rail_add">Add a rail</button><div id="g_e" class="mt"></div></div></details>
+<details open><summary>Balusters<span id="s_b"></span></summary><div id="g_b"></div></details>
+<details><summary>Posts<span id="s_p"></span></summary><div id="g_p"></div></details>
+<details><summary>Panels between posts<span id="s_f"></span></summary><div id="g_f"></div></details>
+<details><summary>Placement<span id="s_o"></span></summary><div id="g_o"></div></details>
+<section><h2>My library on this computer</h2><div id="tlib"></div><p class="hint">To share types with someone else, send them as a file.</p><div class="b2 mt"><button id="save">Save to file</button><button id="load">Load from file</button></div></section></div>
+<div id="pP" hidden>
+<section><button class="main" id="pr_new">Make a profile from a face</button><p class="hint mt">Draw a closed shape at its real size, then click it. Upright or flat on the ground both work.</p></section>
+<section><h2>In this model</h2><div class="cards" id="plist"></div></section>
+<section id="pd"><h2 id="pname"></h2><div class="f" style="grid-template-columns:1fr 70px"><input id="pn" aria-label="Profile name"><button id="pr_rename">Rename</button></div>
+<div id="psize"></div><div class="b2"><button id="pflip">Flip front to back</button><button id="pturn">Turn 90°</button><button id="pupd" title="Pick a new face for this profile">Replace with a face</button><button id="pplace" title="Puts the outline in the model so you can redraw it">Place outline</button><button id="pcopy">Duplicate</button><button id="pdel">Delete</button></div>
+<button id="pkeep" class="mt"></button><p class="hint mt" id="puse"></p></section>
+<section><h2>My library on this computer</h2><div id="plib"></div><p class="hint">Saved profiles appear here in every model. Stairs and railings share them.</p></section>
+</div>
+
+</script>
+<script>
+var Pages={},Now=null;
+function jnrPage(name,start){var d=document.createElement('div');d.innerHTML=document.getElementById('h_'+name).textContent;var m=document.querySelector('main');m.appendChild(d);Pages[name]=start();Pages[name].box=d;m.removeChild(d)}
+function turnTo(name){if(Now===name)return;var m=document.querySelector('main');while(m.firstChild)m.removeChild(m.firstChild);Now=name;m.appendChild(Pages[name].box);['stair','rail'].forEach(function(n){document.getElementById('to_'+n).setAttribute('aria-pressed',String(n===name))});window.scrollTo(0,0)}
+// Called by the plugin: which page, and what is on it.
+function page(name,state){turnTo(name);Pages[name].show(state);Bar.shown()}
+// Reads what was typed. Without a unit it is mm where the label says so. A value that only makes
+// sense in metres is asked about, as many models are drawn in metres.
+window.JNRread=function(t,lim,metric){var m=/^\s*([-+]?\d*[.,]?\d+)\s*(mm|cm|m|in|"|ft|')?\s*$/i.exec(t),n=function(v){return String(Math.round(v*100)/100)};Bar.guess=null;
+ if(!m)return{v:null,err:'Type a number, such as 1200 or 1.2 m.'};
+ var a=parseFloat(m[1].replace(',','.')),v=a*({cm:10,m:1000,'in':25.4,'"':25.4,ft:304.8,"'":304.8}[(m[2]||'').toLowerCase()]||1),bad=!!lim&&(v<lim[0]||v>lim[1]),k=a*1000,e='';
+ if(metric&&!m[2]&&a&&(bad||Math.abs(a)<0.5)&&(!lim||(k>=lim[0]&&k<=lim[1]))){Bar.guess=n(k);e='This is in mm. Did you mean '+n(k)+' mm?'}
+ else if(bad)e='Use a value from '+n(lim[0])+' to '+n(lim[1])+'.';
+ return{v:v,err:e}};
+// The frame round a button is for those who use the keyboard.
+document.addEventListener('mousedown',function(){document.body.className='mouse'},true);document.addEventListener('keydown',function(){document.body.className=''},true);
+// The bar at the bottom always says whether what was typed is in the model.
+var Bar=(function(){var $=function(i){return document.getElementById(i)},el=null,job=null,B={guess:null,sent:false};
+ function say(c,t){$('apply').className=c;$('ap_t').textContent=$('ap_t').title=t;var w=c==='wait';$('ap').disabled=!w;$('ap').className=w?'main':'';if(c!=='bad')$('ap_use').hidden=true}
+ function typed(e){return e.tagName==='INPUT'&&e.type!=='checkbox'&&e.id!=='pn'}
+ function label(e){var l=e.id&&document.querySelector('label[for="'+e.id+'"]')||e.closest('label'),t=l?l.childNodes[0].textContent:e.getAttribute('aria-label')||'';var r=e.closest('.rail');return(r?r.firstChild.textContent+' ':'')+(r?t.toLowerCase():t).replace(/, mm$/,'')}
+ function metric(e){var l=e.id&&document.querySelector('label[for="'+e.id+'"]');return !!l&&/, mm$/.test(l.childNodes[0].textContent)||/^(base|top)$/.test(e.id)||/^r_\d+_(h|off|step)$/.test(e.id)}
+ function value(e){if(e.type==='checkbox')return e.checked?'yes':'no';if(e.tagName==='SELECT')return e.selectedIndex<0?'':e.options[e.selectedIndex].text;var t=e.value.trim();return metric(e)&&/[\d]$/.test(t)?t.replace(/^([-+]?)[.,]/,'$10.')+' mm':t}
+
+ var main=document.querySelector('main');
+ main.addEventListener('input',function(e){if(!typed(e.target))return;el=e.target;say('wait','Not applied yet: '+label(el)+(el.value.trim()?', '+value(el):''))});
+ // Esc puts back what was there, before the box itself hears of it.
+ main.addEventListener('focusin',function(e){if(typed(e.target))e.target.jnrWas=e.target.value});
+ main.addEventListener('keydown',function(e){if(e.key!=='Escape'||!typed(e.target))return;e.target.value=e.target.jnrWas;el=null;e.stopPropagation();e.target.blur();say('','Everything is applied');Pages[Now].back()},true);
+ // Seen before the box itself handles it, then looked at again afterwards.
+ main.addEventListener('change',function(e){var t=e.target;if(t.id==='pn')return;var j={id:t.id,name:label(t),text:value(t),el:t};el=null;B.sent=false;B.guess=null;B.err=null;setTimeout(function(){
+  if(B.sent){job=j;say('work','Applying: '+j.name+', '+j.text)}
+  else if(B.err){say('bad',B.guess===null?'Not applied. '+B.err:'Not applied. Did you mean '+B.guess+' mm?');if(B.guess!==null){var g=B.guess;$('ap_use').textContent='Use '+g+' mm';$('ap_use').hidden=false;$('ap_use').onclick=function(){var x=$(j.id);if(!x)return;x.value=g;x.dispatchEvent(new Event('change',{bubbles:true}))}}}
+  else say('','Everything is applied')},0)},true);
+ main.addEventListener('focusout',function(e){if(el===e.target)setTimeout(function(){if(el===e.target){el=null;say('','Everything is applied')}},0)});
+ $('ap').addEventListener('click',function(){if(el)el.blur()});
+ // Going back to the model applies it too, as in Revit.
+ window.addEventListener('blur',function(){if(el)el.blur()});
+ // What the box shows after the model was changed is the truth.
+ B.shown=function(){if(!job)return;var j=job,x=j.id&&$(j.id);job=null;
+  if(x&&typed(x)&&metric(x)){var a=JNRread(j.text),b=JNRread(x.value);B.guess=null;if(a.v!==null&&b.v!==null&&Math.abs(a.v-b.v)>0.051)return say('bad','Not as typed. '+j.name+' is '+value(x))}
+  if(j.id==='name'&&x&&x.value!==j.text.replace(/\s+/g,' '))return say('bad','Not applied. The name is still '+x.value);
+  say('done','\u2713 Applied: '+j.name+', '+j.text)};
+ return B})();
+// Copying and renaming a type, the same on both pages. A press on Duplicate does not first
+// send what is still being typed: that would change the old type. It goes to the copy instead.
+window.JNRtypes=function($,go,now,loose){var typed=function(){var v=$('name').value.replace(/\s+/g,' ').trim();return v===now().type_name?'':v};
+ $('copy').addEventListener('mousedown',function(e){e.preventDefault()});
+ $('copy').addEventListener('click',function(){var a=document.activeElement,name=typed();$('name').value=now().type_name;loose(true);go('new',name);if(a&&a.tagName==='INPUT')a.blur();loose(false)});
+ $('rename').addEventListener('click',function(){if(typed())go('rename',{name:$('name').value,'for':now().type_name});else{$('name').focus();$('name').select()}});
+ $('rename').addEventListener('mousedown',function(e){e.preventDefault()});
+ $('name').addEventListener('change',function(){if(typed()||!$('name').value.trim())go('rename',{name:$('name').value,'for':now().type_name})});
+ $('name').addEventListener('keydown',function(e){if(e.key==='Enter')$('name').blur()});
+ return function(s,word,sel){var n=s.many||0,u=s.users;$('users').textContent=s.mixed?'The selected ones have different types.':u===0?'Nothing uses this type yet.':u===1?'Changes here update the one '+word+' that uses this type.':'Changes here update all '+u+' '+word+'s that use this type.';
+  if((sel&&u>1)||(n&&!s.mixed&&u>n))$('users').textContent+=' To change only '+(sel?s.selected:'the '+n+' selected')+', press Duplicate first.';
+  $('tabT').disabled=!!s.mixed;if(s.mixed&&$('tabT').getAttribute('aria-selected')==='true')$('tabS').click();
+  if(s.name_next)setTimeout(function(){$('name').focus();$('name').select()},0)}};
+window.JNRtoast=function(t){var e=document.getElementById('toast');e.textContent=t;e.hidden=false;clearTimeout(e.t);e.t=setTimeout(function(){e.hidden=true},6000)};
+['stair','rail'].forEach(function(n){document.getElementById('to_'+n).addEventListener('click',function(){sketchup.act('window','page',n)})});
+document.getElementById('help').addEventListener('click',function(){sketchup.act('window','help',null)});
+</script>
+<script>
+jnrPage('stair',function(){
+var S=null,sent=null,loose=false,$=function(i){return document.getElementById(i)},go=function(n,d){Bar.sent=true;if(n==='type'&&S&&!loose)d['for']=S.type_name;sketchup.act('stair',n,d===undefined?null:d)};
+var num=function(v){return String(Math.round(v*10)/10)},el=function(t,x,c){var e=document.createElement(t);if(x)e.textContent=x;if(c)e.className=c;return e};
+function opts(s,l,v){s.textContent='';l.forEach(function(o){var e=el('option',o[1]);e.value=o[0];s.appendChild(e)});s.value=v}
+function put(e,v){if(document.activeElement!==e||sent===e.id){e.value=v;if(sent===e.id)sent=null}}
+// 1200, 1200 mm, 120 cm, 1.2 m, 47 in, 4 ft
+function mm(t){var m=/^\s*([-+]?\d*[.,]?\d+)\s*(mm|cm|m|in|"|ft|')?\s*$/i.exec(t);return m?parseFloat(m[1].replace(',','.'))*({cm:10,m:1000,'in':25.4,'"':25.4,ft:304.8,"'":304.8}[(m[2]||'').toLowerCase()]||1):null}
+function toast(t){window.JNRtoast(t)}
+// Number field with its own message. ok(value) sends it.
+function number(id,label,lim,ok){var d=el('div','', 'f'),l=el('label',label),i=document.createElement('input'),m=el('small');l.htmlFor=id;i.id=id;d.appendChild(l);d.appendChild(i);d.appendChild(m);m.hidden=true;
+ i.addEventListener('change',function(){var q=JNRread(i.value,lim(),/, mm$/.test(label)),v=q.v,e=Bar.err=q.err;
+  d.className=e?'f bad':'f';m.className=e?'err':'';m.dataset.err=e;m.textContent=e||m.dataset.note||'';m.hidden=!m.textContent;if(!e){sent=id;ok(v)}});
+ i.addEventListener('keydown',function(k){if(k.key==='Enter')i.blur();if(k.key==='Escape'){m.dataset.err='';d.className='f';show(S,1);i.blur()}});
+ d.note=function(t,b){if(m.dataset.err&&document.activeElement===i)return;m.dataset.err='';d.className='f';m.className='';m.dataset.note=t;m.textContent=t;if(b){m.appendChild(document.createTextNode(' '));m.appendChild(b)}m.hidden=!t};return d}
+var ownF={},typeF={};
+[['width','Width, mm'],['going','Run depth, mm']].forEach(function(a){ownF[a[0]]=number(a[0],a[1],function(){return S.limits[a[0]]},function(v){go('set',{key:a[0],value:v})});$('own').appendChild(ownF[a[0]])});
+var SUPS=[['none','None'],['stringer','Stringer (beside)'],['carriage','Carriage (under)']];
+var G=[['Steps',[['mode','Riser rule',[['fit','Up to a maximum'],['exact','Exact height']]],['riser','Riser height, mm'],['going','Run depth, mm'],['nosing','Nosing, mm'],['top_tread','Last tread level with the top','c']],1],
+ ['Slope',[['slope','Slope, 1 in']],1],
+ ['Width and landings',[['width','Width, mm'],['landing_depth','Landing depth, mm','z'],['gap','Gap between U-turn runs, mm'],['flight','Landing after a rise of, mm']],1],
+ ['Underside',[['under','','un'],['toe','Thickness at the start, mm','z'],['waist','Slab thickness, mm'],['landing_t','Landing thickness, mm']],1],
+ ['Ground edge',[['ge_bottom','','ge']]],
+ ['Kerb',[['kerb_left','Left side','c'],['kerb_right','Right side','c'],['kerb_h','Height, mm'],['kerb_w','Width, mm']]],
+ ['Nosing profile',[['np','','np']]],
+ ['Comfort rule',[['calc','Work out run depth for me','c'],['rule','Rule',[['2','2 × riser + run'],['1','Riser + run'],['','My own']]],['calc_r','Multiply riser by'],['calc_g','Multiply run by'],['calc_target','Aim for'],['calc_min','Lowest'],['calc_max','Highest'],['calc_round','Round to, mm']]],
+ ['Materials',[['mat_tread','Treads','m'],['mat_riser','Risers','m'],['mat_struct','Structure','m']]],
+ ['Construction',[['build','Made of',[['concrete','Concrete'],['assembled','Steel or wood']]],['tread_t','Tread thickness, mm'],['riser_on','Closed risers','c'],['riser_t','Riser thickness, mm'],['land_kind','Landings',[['plate','Like the treads'],['slab','Concrete slab']]]],1],
+ ['Supports',[['sup_left','Left side',SUPS],['sup_right','Right side',SUPS],['sup_mid','In the middle, how many'],['sup_np','','sup'],['sup_t','Plate thickness, mm'],['sup_h','Plate depth, mm'],['sup_up','Stringer above the steps, mm'],['mat_sup','Material','m']],1]];
+var R={2:{calc_r:2,calc_g:1,calc_target:630,calc_min:550,calc_max:700},1:{calc_r:1,calc_g:1,calc_target:445,calc_min:430,calc_max:460}};
+ // Drawing helpers. y is up in a profile, down on screen.
+var NS='http://www.w3.org/2000/svg',PR={model:[],library:[]},pick=null;
+function sv(w,h){var s=document.createElementNS(NS,'svg');s.setAttribute('viewBox','0 0 '+w+' '+h);return s}
+function path(s,loops,c){var p=document.createElementNS(NS,'path');p.setAttribute('class',c);p.setAttribute('d',loops.map(function(l){return'M'+l.map(function(q){return q[0].toFixed(2)+' '+q[1].toFixed(2)}).join('L')+'z'}).join(''));s.appendChild(p)}
+function thumb(p){var s=sv(100,60),x=p.pts.map(function(q){return q[0]}),y=p.pts.map(function(q){return q[1]}),w=Math.max.apply(0,x),h=Math.max.apply(0,y),k=Math.min(88/w,50/h),f=function(q){return[50+(q[0]-w/2)*k,30-(q[1]-h/2)*k]};path(s,[p.pts].concat(p.holes||[]).map(function(l){return l.map(f)}),'pf');return s}
+var AN=['tb','tc','tf','mb','mc','mf','bb','bc','bf'],AT=['top back','top middle','top front','middle back','centre','middle front','bottom back','bottom middle','bottom front'];
+function nosing(){var r=el('div'),f=el('div','','f'),l=el('label','Shape'),i=el('select'),n=el('div','','np'),v=sv(200,120),a=el('div','','a9'),m=el('div','','f'),ml=el('label','Material'),mi=el('select'),h=el('p','','hint'),b=el('button','Make or change profiles','mt');
+ l.htmlFor=i.id='t_np';ml.htmlFor=mi.id='t_mat_nosing';f.appendChild(l);f.appendChild(i);i.onchange=function(){go('pr_use',i.value)};mi.onchange=function(){go('type',{key:'mat_nosing',value:mi.value})};
+ AN.forEach(function(k,j){var x=el('button');x.dataset.v=k;x.title='Hold the profile by its '+AT[j]+' point';x.setAttribute('aria-label',x.title);x.onclick=function(){go('type',{key:'np_anchor',value:k})};a.appendChild(x)});
+ v.id='npv';n.appendChild(v);n.appendChild(a);n.id='npb';m.appendChild(ml);m.appendChild(mi);h.id='nph';b.onclick=function(){tab('P')};
+ r.appendChild(f);r.appendChild(n);var box=el('div');box.id='npx';[['np_x','Move forward, mm'],['np_y','Move up, mm']].forEach(function(q){typeF[q[0]]=number('t_'+q[0],q[1],function(){return S.limits[q[0]]},function(z){go('type',{key:q[0],value:z})});box.appendChild(typeF[q[0]])});box.appendChild(m);r.appendChild(box);r.appendChild(h);r.appendChild(b);return r}
+function showNosing(s){var T=s.type,i=$('t_np');i.textContent='';var o=el('option','None');o.value='';i.appendChild(o);[['In this model',PR.model],['My library',PR.library]].forEach(function(g){if(!g[1].length)return;var x=document.createElement('optgroup');x.label=g[0];g[1].forEach(function(p){var e=el('option',p.name);e.value=p.name;x.appendChild(e)});i.appendChild(x)});
+ if(s.np_lost){var q=el('option',T.np+' (missing)');q.value=T.np;i.appendChild(q)}i.value=T.np;var p=PR.model.filter(function(x){return x.name===T.np})[0];$('npb').hidden=$('npx').hidden=!p;
+ G[6].sum.textContent=T.np||'None';put($('t_np_x'),num(T.np_x));put($('t_np_y'),num(T.np_y));matOpts($('t_mat_nosing'),T.mat_nosing);
+ $('npb').lastChild.childNodes.forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.v===T.np_anchor))});var h=$('nph');h.textContent='';
+ if(!p)return;var v=$('npv');v.textContent='';var n=T.nosing,r=s.riser,g=s.going_used,k=.8,Y=function(q){return[118+q[0]*k,38-q[1]*k]};
+ path(v,[[[0,0],[-400,0],[-400,-400],[g*0-n,-400],[-n,-r],[0,0]].map(Y)],'st');
+ var a=T.np_anchor,dx={b:0,c:p.w/2,f:p.w}[a[1]],dy={t:p.h,m:p.h/2,b:0}[a[0]];path(v,[p.pts].concat(p.holes).map(function(l){return l.map(function(q){return Y([q[0]-dx+T.np_x,q[1]-dy+T.np_y])})}),'pf');
+ if(n>0){h.textContent='The steps also lean back '+num(n)+' mm. ';h.appendChild(lnk('Make risers straight',function(){go('type',{key:'nosing',value:0})}))}}
+function matOpts(i,v){var m=S.materials.map(function(n){return[n,n]});if(v&&S.materials.indexOf(v)<0)m.push([v,v+' (missing)']);opts(i,[['','Default']].concat(m),v)}
+function libRow(box,p,add,drop){var d=el('div','','lib');d.appendChild(el('span',p));var a=el('button','Add'),x=el('button','Remove');a.title='Add to this model';a.onclick=function(){go(add,p)};x.title='Remove from the library only. Models keep their copy.';x.onclick=function(){if(x.textContent==='Remove')x.textContent='Sure?';else go(drop,p)};d.appendChild(a);d.appendChild(x);box.appendChild(d)}
+function keepBtn(b,st){b.textContent=st==='yes'?'\u2713 Saved in my library':st==='changed'?'Update my library':'Save to my library';b.disabled=st==='yes'}
+var pf={};['w','h'].forEach(function(k){pf[k]=number('ps_'+k,k==='w'?'Depth, back to front, mm':'Height, mm',function(){return[1,2000]},function(v){var p=cur(),d={name:p.name,'do':'size',w:p.w,h:p.h};d[k]=v;go('pr_edit',d)});$('psize').appendChild(pf[k])});
+function cur(){return PR.model.filter(function(p){return p.name===pick})[0]}
+function showProfiles(){if(!cur())pick=PR.model.length?PR.model[0].name:null;var b=$('plist');b.textContent='';PR.model.forEach(function(p){var c=el('button','','card');c.appendChild(thumb(p));c.appendChild(document.createTextNode(p.name));c.title=p.name;c.setAttribute('aria-pressed',String(p.name===pick));c.onclick=function(){pick=p.name;showProfiles()};b.appendChild(c)});
+ var p=cur();$('pd').hidden=!p;if(p){$('pname').textContent=p.name;put($('pn'),p.name);put($('ps_w'),num(p.w));put($('ps_h'),num(p.h));keepBtn($('pkeep'),p.saved);$('pdel').disabled=p.types+p.edges>0;$('pdel').textContent='Delete';$('puse').textContent=p.types+p.edges?'Used by '+[p.types?plural(p.types,'type'):'',p.edges?plural(p.edges,'slab edge'):''].filter(Boolean).join(' and ')+'. Changes here update them.':'Not used yet. Choose it for a slab edge, or as a nosing profile under Type.'}
+ var l=$('plib');l.textContent='';PR.library.forEach(function(q){libRow(l,q.name,'pr_add','pr_drop')});if(!PR.library.length)l.appendChild(el('p','Nothing here that is not already in this model.','hint'))}
+// Underside: three pictures. The green line is the floor or ground.
+var UN=[['thick','Same thickness to the end'],['flat','Solid, flat bottom'],['cut','Stops at the floor']];
+function under(){var r=el('div','','cards');r.id='unc';r.style.marginBottom='8px';UN.forEach(function(u){var c=el('button','','card');c.dataset.v=u[0];c.onclick=function(){go('type',{key:'under',value:u[0]})};r.appendChild(c)});return r}
+function unPic(k,ramp,toe){var s=sv(100,54),t=toe?6:0,top=ramp?[[8,36],[92,10]]:[[8,36],[8,30],[29,30],[29,23],[50,23],[50,16],[71,16],[71,10],[92,10]],bot=k==='flat'?[[92,36+t],[8,36+t]]:k==='thick'?[[92,20],[8,ramp?46:48]]:[[92,20],[ramp?40:42,36]];path(s,[top.concat(bot)],'st');var g=document.createElementNS(NS,'path');g.setAttribute('class','gl');g.setAttribute('d','M0 36H8M92 36H100M8 36H92');g.setAttribute('stroke-dasharray','3 2');s.appendChild(g);return s}
+function edge(){var r=el('div'),no=el('p','A ground edge needs a slab on the ground. Choose one of the first two shapes under Underside.','hint'),x=el('div'),t=el('div','','tog'),f=el('div','','f'),l=el('label','Shape'),i=el('select'),v=sv(200,120),w=el('p','','hint'),b=el('button','Make or change profiles','mt'),z=el('div');
+ no.id='gen';x.id='gex';t.id='get';v.id='gev';w.id='geh';z.id='gez';l.htmlFor=i.id='t_ge_np';
+ [['ge_bottom','Bottom'],['ge_top','Top'],['ge_left','Left'],['ge_right','Right']].forEach(function(q){var c=el('button',q[1]);c.dataset.v=q[0];c.onclick=function(){go('type',{key:q[0],value:!S.type[q[0]]})};t.appendChild(c)});
+ i.onchange=function(){go('ge_use',i.value)};b.onclick=function(){tab('P')};f.appendChild(l);f.appendChild(i);
+ [['ge_d','Depth below the slab, mm'],['ge_w','Width at the bottom, mm'],['ge_s','Slope back to the slab, mm','z']].forEach(function(q){typeF[q[0]]=number('t_'+q[0],q[1],function(){return S.limits[q[0]]},function(n){go('type',{key:q[0],value:n})});z.appendChild(typeF[q[0]])});
+ x.appendChild(t);x.appendChild(el('p','Left and right are as you go up. These belong to the type. To choose single edges yourself, use Slab edge.','hint'));x.appendChild(f);x.appendChild(v);x.appendChild(z);x.appendChild(w);x.appendChild(b);r.appendChild(no);r.appendChild(x);return r}
+function profileOpts(i,v,none,lost){i.textContent='';var o=el('option',none);o.value='';i.appendChild(o);[['In this model',PR.model],['My library',PR.library]].forEach(function(g){if(!g[1].length)return;var x=document.createElement('optgroup');x.label=g[0];g[1].forEach(function(p){var e=el('option',p.name);e.value=p.name;x.appendChild(e)});i.appendChild(x)});if(lost){var q=el('option',v+' (missing)');q.value=v;i.appendChild(q)}i.value=v}
+// The shape of the supports: a flat plate, or a profile from the library.
+function support(){var r=el('div'),f=el('div','','f'),l=el('label','Shape'),i=el('select'),b=el('button','Make or change profiles');l.htmlFor=i.id='t_sup_np';i.onchange=function(){go('sup_use',i.value)};b.onclick=function(){tab('P')};f.appendChild(l);f.appendChild(i);b.style.marginBottom='7px';r.appendChild(f);r.appendChild(b);return r}
+function showBuilt(s,ramp){var T=s.type,on=T.build==='assembled'&&!ramp,C=G[9],P=G[10],side=[T.sup_left,T.sup_right];(on?C:G[3]).box.lastChild.appendChild(typeF.landing_t);
+ if(on)typeF.landing_t.hidden=T.land_kind!=='slab';['tread_t','riser_on','land_kind'].forEach(function(k){typeF[k].hidden=!on});typeF.riser_t.hidden=!on||!T.riser_on;
+ C.sum.textContent=on?'Steel or wood':'Concrete';profileOpts($('t_sup_np'),T.sup_np,'Flat plate',s.sup_lost);typeF.sup_t.hidden=typeF.sup_h.hidden=!!T.sup_np;typeF.sup_up.hidden=side.indexOf('stringer')<0;
+ typeF.sup_mid.note('0 to 5. A stringer stands beside the steps. A carriage or middle beam is under them, with a bracket for each step.');typeF.sup_up.note('How far a stringer stands above the front of each step.');P.sum.textContent=side.every(function(k){return k==='none'})&&!T.sup_mid?'None':[side.filter(function(k){return k!=='none'}).length?plural(side.filter(function(k){return k!=='none'}).length,'side'):'',T.sup_mid?T.sup_mid+' in the middle':''].filter(Boolean).join(', ');
+ $('list').hidden=!on||!s.selected||!!s.shape;$('faced').hidden=!(on&&s.shape)}
+function showUnder(s,ramp){var T=s.type,on=['ge_bottom','ge_top','ge_left','ge_right'].filter(function(k){return T[k]}),ground=T.under!=='cut';
+ $('unc').childNodes.forEach(function(c,j){c.textContent='';c.appendChild(unPic(c.dataset.v,ramp,T.toe>0));c.appendChild(document.createTextNode(UN[j][1]));c.setAttribute('aria-pressed',String(c.dataset.v===T.under))});
+ typeF.toe.hidden=T.under!=='flat';typeF.toe.note(T.toe>0?'Set into the ground, below the bottom height.':ramp?'0 is a sharp edge. Thin concrete breaks, so real ramps are thicker here.':'0 stops at the bottom height.');
+ typeF.waist.hidden=typeF.landing_t.hidden=T.under==='flat'&&!s.air;typeF.waist.note(T.under==='flat'?'For parts that pass over a lower run.':'');
+ G[3].sum.textContent=UN.filter(function(u){return u[0]===T.under})[0][1];$('gen').hidden=ground;$('gex').hidden=!ground;
+ G[4].box.hidden=!on.length;G[4].sum.textContent=!ground||!on.length?'None':on.map(function(k){return k.slice(3)}).join(', ');$('get').childNodes.forEach(function(b){b.setAttribute('aria-pressed',String(!!T[b.dataset.v]))});
+ profileOpts($('t_ge_np'),T.ge_np,'Own sizes',s.ge_lost);var p=PR.model.filter(function(x){return x.name===T.ge_np})[0];$('gez').hidden=!!T.ge_np;['ge_d','ge_w','ge_s'].forEach(function(k){put($('t_'+k),num(T[k]))});
+ $('geh').textContent=s.edge_fit<.999&&on.length?'Narrower on '+(s.selected?'this '+(ramp?'ramp':'stair'):'these sizes')+' so that it fits: '+Math.round(s.edge_fit*100)+'% of its width.':'';
+ var q=p?p.pts.map(function(a){return[p.w-a[0],p.h-a[1]]}):[[0,0],[0,T.ge_d],[T.ge_w,T.ge_d],[T.ge_w+T.ge_s,0]],W=Math.max.apply(0,q.map(function(a){return a[0]})),D=Math.max.apply(0,q.map(function(a){return a[1]})),th=T.under==='flat'?Math.max(T.toe,100):T.waist,k=Math.min(150/(W*1.35),92/(D+th)),v=$('gev'),Y=function(a){return[22+a[0]*k,12+(th+a[1])*k]};
+ v.textContent='';path(v,[[[0,-th],[W*1.35,-th],[W*1.35,0],[0,0]].map(Y)],'st');path(v,[q.map(Y)],'pf');var tx=document.createElementNS(NS,'text');tx.setAttribute('x',4);tx.setAttribute('y',9);tx.textContent='Outside \u2190   section through the edge';v.appendChild(tx);
+ G[5].sum.textContent=T.kerb_left&&T.kerb_right?'Both sides':T.kerb_left?'Left':T.kerb_right?'Right':'None';typeF.kerb_h.hidden=typeF.kerb_w.hidden=!(T.kerb_left||T.kerb_right);typeF.kerb_w.note('Stands on the ramp, so the clear width is smaller.')}
+var MY={np:nosing,un:under,ge:edge,sup:support};
+// Slab edge: which point of the profile rides on the picked edge, and how it is moved and turned.
+var slabF={};(function(){var p=$('pE'),q=el('section'),f=el('div','','f'),l=el('label','Profile'),i=el('select'),v=sv(240,150),n=el('div','','np'),a=el('div','','a9'),t=el('div','','b2'),m=el('div','','f'),ml=el('label','Material'),mi=el('select'),e=el('section'),d=el('button','Delete this slab edge','mt'),pk=el('button','Add or remove edges'),mk=el('button','Make or change profiles','mt');
+ l.htmlFor=i.id='sl_profile';i.onchange=function(){go('slab_set',{key:'profile',value:i.value})};f.appendChild(l);f.appendChild(i);q.appendChild(f);v.id='slv';v.style.height='140px';
+ AN.forEach(function(k,j){var x=el('button');x.dataset.v=k;x.title='Put the '+AT[j]+' of the profile on the edge';x.setAttribute('aria-label',x.title);x.onclick=function(){go('slab_set',{key:'anchor',value:k})};a.appendChild(x)});a.id='sla';n.appendChild(v);n.appendChild(a);q.appendChild(n);q.appendChild(el('p','The pink dot is the edge you clicked. The squares choose which point of the profile sits on it.','hint'));
+ [['flip','Other side'],['upside','Upside down']].forEach(function(o){var b=el('button',o[1]);b.id='sl_'+o[0];b.onclick=function(){go('slab_set',{key:o[0],value:null})};t.appendChild(b)});t.style.margin='8px 0';q.appendChild(t);
+ [['x','Move out, mm'],['y','Move up, mm'],['angle','Turn, degrees']].forEach(function(o){slabF[o[0]]=number('sl_'+o[0],o[1],function(){return S.slab.limits[o[0]]},function(z){go('slab_set',{key:o[0],value:z})});q.appendChild(slabF[o[0]])});
+ ml.htmlFor=mi.id='sl_mat';mi.onchange=function(){go('slab_set',{key:'mat',value:mi.value})};m.appendChild(ml);m.appendChild(mi);q.appendChild(m);mk.onclick=function(){tab('P')};q.appendChild(mk);p.appendChild(q);
+ pk.id='sl_pick';pk.className='main';pk.onclick=function(){go('slab')};d.id='sl_del';d.onclick=function(){if(d.textContent==='Click again to delete')go('slab_all');else d.textContent='Click again to delete'};e.id='sl_e';var ls=el('p','','hint'),fb=el('button','Find edges again','mt');var cs=el('section'),cf=el('div','','f'),cl=el('label','Corners'),ci=el('select'),cb=el('div','','b2'),cw=el('p','','hint'),jo=el('button','Join these slab edges','main'),ow=el('section'),oh=el('h2','This piece only'),of=el('div','','f'),ol=el('label','Profile'),oi=el('select'),om=el('div','','f'),oml=el('label','Material'),omi=el('select');cl.htmlFor=ci.id='sl_corners';opts(ci,[['one','One piece'],['mitre','Mitred pieces'],['square','Square ends']],'mitre');ci.onchange=function(){go('slab_set',{key:'corners',value:ci.value})};cf.appendChild(cl);cf.appendChild(ci);cs.appendChild(el('h2','Pieces'));cs.appendChild(cf);cw.id='sl_cw';cs.appendChild(cw);[['trim','Trim or extend'],['split','Split'],['join','Join'],['piece','Set one piece'],['release','Release a piece']].forEach(function(m){var b=el('button',m[1]);b.id='op_'+m[0];b.onclick=function(){go('slab_op',m[0])};cb.appendChild(b)});cs.id='sl_cs';cs.appendChild(cb);p.appendChild(cs);jo.id='sl_join';jo.style.cssText='margin:12px 14px;width:calc(100% - 28px)';jo.onclick=function(){go('slab_join')};p.appendChild(jo);ol.htmlFor=oi.id='sl_op';oi.onchange=function(){go('slab_own',{key:'profile',value:oi.value})};of.appendChild(ol);of.appendChild(oi);oml.htmlFor=omi.id='sl_om';omi.onchange=function(){go('slab_own',{key:'mat',value:omi.value})};om.appendChild(oml);om.appendChild(omi);ow.id='sl_ow';ow.appendChild(oh);ow.appendChild(of);ow.appendChild(om);p.appendChild(ow);ls.id='sl_loose';fb.id='sl_find';fb.onclick=function(){go('slab_find')};e.appendChild(ls);e.appendChild(pk);e.appendChild(fb);e.appendChild(d);p.insertBefore(e,q);q.id='sl_main'})();
+function showSlab(b){var s=b.s,many=b.many>1&&!b.name;$('pE').childNodes.forEach(function(x){x.hidden=many});$('sl_join').hidden=!many;$('sl_ow').hidden=!b.own;if(b.own){profileOpts($('sl_op'),b.own.profile||'','Same as the rest',!!b.own.profile&&!PR.model.some(function(x){return x.name===b.own.profile}));matOpts($('sl_om'),b.own.mat||'');$('sl_om').options[0].textContent='Same as the rest'}$('sl_corners').value=s.corners;$('sl_cw').textContent={one:'The profile runs round corners in one piece.',mitre:'A separate piece on each side of a corner, cut on the mitre. Curves stay in one piece.',square:'At right angles one piece runs over the end of the next. Other corners are mitred.'}[s.corners];['trim','split','join','piece','release'].forEach(function(k){$('op_'+k).disabled=!b.name&&!b.op;$('op_'+k).setAttribute('aria-pressed',String(b.op===k));$('op_'+k).style.background=b.op===k?'#1a1a1a':'';$('op_'+k).style.color=b.op===k?'#fff':''});if(many)return;$('sl_main').hidden=!!b.op;profileOpts($('sl_profile'),s.profile,'',b.lost);$('sl_profile').removeChild($('sl_profile').firstChild);$('sl_profile').value=s.profile;['x','y','angle'].forEach(function(k){put($('sl_'+k),num(s[k]))});matOpts($('sl_mat'),s.mat);
+ ['flip','upside'].forEach(function(k){$('sl_'+k).setAttribute('aria-pressed',String(s[k]));$('sl_'+k).style.background=s[k]?'#1a1a1a':'';$('sl_'+k).style.color=s[k]?'#fff':''});$('sla').childNodes.forEach(function(c){c.setAttribute('aria-pressed',String(c.dataset.v===s.anchor))});$('sl_e').hidden=!b.name||!!b.op;$('sl_pick').hidden=b.picking;$('sl_find').hidden=$('sl_loose').hidden=!b.loose;$('sl_loose').textContent=plural(b.loose,'edge')+(b.loose===1?' it was made on is gone, so it does':' it was made on are gone, so it does')+' not follow there.';$('sl_del').textContent='Delete this slab edge';
+ var v=$('slv'),p=PR.model.filter(function(x){return x.name===s.profile})[0];v.textContent='';if(!p)return;var c=Math.cos(s.angle*Math.PI/180),d=Math.sin(s.angle*Math.PI/180),dx={b:0,c:p.w/2,f:p.w}[s.anchor[1]],dy={t:p.h,m:p.h/2,b:0}[s.anchor[0]],put1=function(a){var x=a[0]-dx,y=a[1]-dy;if(s.flip)x=-x;if(s.upside)y=-y;return[x*c-y*d+s.x,x*d+y*c+s.y]},q=p.pts.map(put1);
+ var X=q.map(function(a){return a[0]}).concat(0),Y=q.map(function(a){return a[1]}).concat(0),x0=Math.min.apply(0,X),x1=Math.max.apply(0,X),y0=Math.min.apply(0,Y),y1=Math.max.apply(0,Y),k=Math.min(150/(x1-x0||1),96/(y1-y0||1)),F=function(a){return[120+(a[0]-(x0+x1)/2)*k,80-(a[1]-(y0+y1)/2)*k]},o=F([0,0]);path(v,[q.map(F)].concat((p.holes||[]).map(function(l){return l.map(put1).map(F)})),'pf');
+ var e=document.createElementNS(NS,'circle');e.setAttribute('cx',o[0]);e.setAttribute('cy',o[1]);e.setAttribute('r',4.5);e.setAttribute('fill','#cf0072');v.appendChild(e);[['Slab side',4,'start'],['Open side',236,'end']].forEach(function(t){var x=document.createElementNS(NS,'text');x.setAttribute('x',t[1]);x.setAttribute('y',11);x.setAttribute('text-anchor',t[2]);x.textContent=t[0];v.appendChild(x)})}
+G.forEach(function(g,gi){var d=el('details'),s=el('summary',g[0]),x=el('span'),b=el('div');s.appendChild(x);d.appendChild(s);d.appendChild(b);d.open=!!g[2];g.sum=x;g.box=d;
+ g[1].forEach(function(f){var id='t_'+f[0],r;var send=function(v){go('type',{key:f[0],value:v})};
+  if(MY[f[2]]){r=MY[f[2]]();typeF[f[2]]=r;b.appendChild(r);return}
+  if(!f[2]||f[2]==='z')r=number(id,f[1],function(){return S.limits[f[0]]},send);
+  else{r=el('div','','f');var l=el('label',f[1]),i=document.createElement(f[2]==='c'?'input':'select');l.htmlFor=i.id=id;if(f[2]==='c')i.type='checkbox';else if(f[2]!=='m')opts(i,f[2],'');
+   i.addEventListener('change',function(){if(f[0]==='rule'){if(R[i.value])go('rule',R[i.value]);else['calc_r','calc_g','calc_target','calc_min','calc_max'].forEach(function(k){typeF[k].hidden=false})}else send(f[2]==='c'?i.checked:i.value)});r.appendChild(l);r.appendChild(i)}
+  typeF[f[0]]=r;b.appendChild(r)});$('groups').appendChild(d)});
+// What the stair is made of comes first.
+[9,10].reverse().forEach(function(i){$('groups').insertBefore(G[i].box,$('groups').firstChild)});
+var cur1='S';function tab(t){cur1=t;$('pE').hidden=!(t==='S'&&S&&S.slab);['S','T','P'].forEach(function(k){$('p'+k).hidden=k!==t||(k==='S'&&!!(S&&S.slab));$('tab'+k).setAttribute('aria-selected',String(k===t))})}
+function lnk(t,f){var b=el('button',t,'lnk');b.onclick=f;return b}
+function plural(n,w){return n+' '+w+(n===1?'':'s')}
+function mixedType(U,s){if(!s.mixed)return;var e=el('option','Different types');e.value='';e.disabled=true;U.insertBefore(e,U.firstChild);U.value='';}
+function show(s,quiet){S=s;var T=s.type,left=s.count-s.placed,sel=!!s.selected;
+ $('inside').hidden=!s.inside;$('intext').textContent=s.inside==='faces'?'Change the faces with Line, Move and Eraser, one face for each step. Click outside, or press Done, and it is built again.':'You opened this to change parts by hand. The next update redraws them.';$('idle').hidden=!!s.tool;$('busy').hidden=!s.tool;
+ if(s.tool){$('bt').textContent=s.tool.title;$('step').textContent=s.tool.text;$('t_finish').disabled=!s.tool.finish;$('t_back').disabled=!s.tool.back;$('t_finish').hidden=$('t_back').hidden=!s.tool.draws;$('keys').hidden=!s.tool.draws||!!s.tool.edit;$('bi').style.width=(100*s.tool.placed/s.count)+'%'}
+ var ramp=T.form==='ramp',word=ramp?'ramp':'stair',run=s.count*s.going_used,m1=function(v){return(Math.round(v/10)/100)+' m'},made=ramp?m1(run)+' long, 1 in '+(s.shape?s.shape.slope:num(T.slope)):plural(s.count,'riser')+' of '+num(s.riser)+' mm';
+ $('who').textContent=sel?s.selected+' is selected':s.many?s.many+' stairs or ramps are selected':'Nothing selected';
+ $('sum').textContent=sel?(left>0?(ramp?m1(s.placed*s.going_used)+' of '+m1(run):s.placed+' of '+plural(s.count,'riser'))+', unfinished':made):s.mixed?'They have different types. Choose one type below to give it to all of them.':s.many?'A type chosen below goes to all of them. The sizes below are for the next '+word+'.':'The settings below are for the next '+word+': '+made+'.';
+ $('bar').hidden=!sel||left<1;$('bar').firstChild.style.width=(100*s.placed/s.count)+'%';
+ $('go').textContent='Continue this '+word;$('go').hidden=!(sel&&left>0);$('new_stair').className=$('new_ramp').className=sel?'':'main';
+ $('tabS').textContent=(sel?'This ':'Next ')+word;$('tabT').textContent='Type'+(s.users?' ('+s.users+' used)':'');
+ var U=$('use_type');U.textContent='';[['In this model',s.types.concat(s.known?[]:[s.type_name]),''],['My library',s.lib_types.filter(function(x){return s.types.indexOf(x)<0}),'+'],['Ready-made',s.ready.filter(function(x){return s.lib_types.indexOf(x)<0}),'+']].forEach(function(g){if(!g[1].length)return;var x=document.createElement('optgroup');x.label=g[0];g[1].forEach(function(n){var e=el('option',n);e.value=g[2]+n;if(g[2])e.dataset.lib=n;x.appendChild(e)});U.appendChild(x)});U.value=s.type_name;mixedType(U,s);
+ if(s.profiles)PR=s.profiles;if(s.show_profile)pick=s.show_profile;$('pn').dataset.x='';if(s.tab)tab({profiles:'P'}[s.tab]||'S');showProfiles();showNosing(s);keepBtn($('keep'),s.lib_type);$('keep').hidden=!s.known;
+ var tl=$('tlib');tl.textContent='';s.lib_types.forEach(function(n){libRow(tl,n,'add_type','drop_type')});if(!s.lib_types.length)tl.appendChild(el('p','Empty. Save a type above and it will be here in every model.','hint'));
+ [['base','blev',s.base],['top','tlev',s.top]].forEach(function(p){put($(p[0]),num(p[2]));$(p[0]).parentNode.parentNode.className=s.levels.length?'h':'h nolev';var hit='';s.levels.forEach(function(l){if(Math.abs(l[1]-p[2])<.5)hit=String(l[1])});opts($(p[1]),[['','Own height']].concat(s.levels.map(function(l){return[String(l[1]),l[0]]})),hit)});
+ $('rise').textContent='Total height '+num(s.top-s.base)+' mm.'+(s.note?' '+s.note:'');$('fc').hidden=sel;$('from_click').checked=s.from_click;if(!quiet)$('herr').textContent='';
+ var only=(sel?'This ':'Next ')+word+' only.';ownF.going.hidden=ramp;put($('width'),num(s.width_used));put($('going'),num(s.going_used));
+ ownF.width.note(s.width_from==='own'?only:'From the type.',s.width_from==='own'?lnk('Use the type’s '+num(T.width),function(){go('reset','width')}):null);
+ ownF.going.note(s.going_from==='own'?only:s.going_from==='rule'?'From the comfort rule.':'From the type.',s.going_from==='own'?lnk(T.calc?'Use the comfort rule':'Use the type’s '+num(T.going),function(){go('reset','going')}):null);
+ $('align').childNodes.forEach(function(b){if(b.dataset)b.setAttribute('aria-pressed',String(b.dataset.v===s.align))});
+ $('steps').hidden=!sel||!!s.shape;$('size').hidden=!!s.shape;var b=$('runs');b.textContent='';s.runs.forEach(function(c,i){var d=el('div','','run');d.appendChild(el('span',(s.runs.length>1?'Run '+(i+1)+': ':'')+(ramp?m1(s.run_len[i])+', rises '+s.run_rise[i]+' mm':plural(c,'riser'))));
+  [-1,1].forEach(function(k){var x=el('button',k<0?'\u2212':'+'),o=s.runs[i+1]===undefined?s.runs[i-1]:s.runs[i+1];x.title=ramp?(k<0?'Shorter':'Longer')+' run':(k<0?'One riser fewer':'One riser more')+' in this run';x.setAttribute('aria-label',x.title+' '+(i+1));
+   x.disabled=left>0?(k<0?c<2:false):(o===undefined||(k<0?c<2:o<2));x.onclick=function(){go('run',{i:i,by:k})};d.appendChild(x)});b.appendChild(d)});
+ $('rhint').textContent=s.runs.length>1&&left<1?(ramp?'Length moves':'Steps move')+' between neighbouring runs, so the height stays the same.':s.runs.length===1&&left<1?(ramp?'One run to the top.':'One run holds every riser.'):'';
+ $('shape').hidden=!sel&&!s.pair;['drag','line','add','remove','combine'].forEach(function(k){var b=$('ed_'+k),on=s.edit===k;b.setAttribute('aria-pressed',String(on));b.style.background=on?'#1a1a1a':'';b.style.color=on?'#fff':'';if(k!=='combine')b.hidden=!sel||!!s.shape;});$('ed_combine').hidden=!!s.shape;$('shaped').hidden=!s.shape;if(s.shape){$('sh_plan').textContent=s.shape.plan?'Done':'Edit its faces';$('sh_plan').className=s.shape.plan?'':'main';$('sh_body').value=s.shape.body;$('sh_body').parentNode.hidden=ramp}$('ed_remove').disabled=s.runs.length<2;$('ed_combine').textContent=s.pair?'Combine these two':'Combine with another';$('ed_drag').className=sel&&left<1&&s.edit!=='drag'?'main':'';
+ $('fromo').hidden=!(s.tool&&s.tool.from&&s.tool.from.turn);if(s.tool&&s.tool.from){$('from_fit').hidden=!s.tool.from.fits;$('from_fit').textContent=s.tool.from.fit?'Keep the type’s step':'Fit steps to the line'}$('new_from').className=s.drawn?'main mt':'mt';if(s.drawn)$('new_stair').className=$('new_ramp').className='';$('t_finish').className=s.tool&&s.tool.edit&&s.tool.finish?'main':'';$('new_from').textContent=s.drawn?'Make from the selected drawing':'From a drawing';$('fromh').hidden=sel||s.drawn;
+ $('edh').textContent=s.shape?('Made from '+plural(s.shape.n,'face')+'. Double-click it to change them with SketchUp’s own tools.'):s.edit==='combine'?'It never changes anything before you click.':s.edit?'Click Done above, or press Esc, when you are finished.':sel?'Or double-click it. Drag runs, turns and landings in the model. The height stays the same and railings follow.':'';
+ opts($('code'),s.codes,s.code);var c=$('checks'),bad=0;c.textContent='';s.checks.forEach(function(k){if(k[0]==='bad')bad++;c.appendChild(el('p',k[1],k[0]))});if(!bad&&s.code!=='none'&&s.runs.length)c.insertBefore(el('p','Within the sizes compared. Headroom and handrails are not measured.','ok'),c.firstChild);
+ typeRow(s,word,sel);
+ put($('name'),s.type_name);var why=s.users>0?'To delete it, first give '+(s.users===1?'its '+word:'its '+s.users+' '+word+'s')+' another type.':s.types.length<2?'A model needs at least one type.':'';$('delete').disabled=!!why;$('delete').title=why;$('delete').textContent='Delete';
+ G.forEach(function(g){g[1].forEach(function(f){var i=$('t_'+f[0]),v=T[f[0]];if(MY[f[2]])return;if(f[0]==='rule'){v='';Object.keys(R).forEach(function(k){if(Object.keys(R[k]).every(function(q){return R[k][q]===T[q]}))v=k});i.value=v;typeF.rule.own=!v}
+   else if(f[2]==='c')i.checked=v;else if(f[2]==='m')matOpts(i,v)
+   else if(f[2]&&f[2]!=='z')i.value=v;else put(i,num(v))})});
+ $('steps').firstChild.textContent=ramp?'Length of each run':'Steps in each run';
+ G.forEach(function(g,i){g.box.hidden=ramp?['Steps','Nosing profile','Comfort rule','Construction','Supports'].indexOf(g[0])>=0:g[0]==='Slope'||g[0]==='Kerb'||g[0]===(T.build==='assembled'?'Underside':'Supports')||(T.build==='assembled'&&g[0]==='Ground edge')});
+ typeF.slope.note((Math.round(1000/T.slope)/10)+'% or '+(Math.round(Math.atan(1/T.slope)*1800/Math.PI)/10)+'°. A bigger number is gentler.');typeF.flight.note(T.flight>0?'':'0 means you decide where landings go.');
+ typeF.landing_depth.note(T.landing_depth===0?'0 keeps landings as deep as the stair is wide.':'Same for every landing.');
+ typeF.riser.note(T.mode==='fit'?'Steps are never higher than this. '+num(s.riser)+' mm on this height.':'');typeF.going.note(T.calc?'The comfort rule never goes below this.':'');
+ ['rule','calc_r','calc_g','calc_target','calc_min','calc_max','calc_round'].forEach(function(k){typeF[k].hidden=!T.calc||(k!=='rule'&&k!=='calc_round'&&!typeF.rule.own)});
+ G[0].sum.textContent=num(T.riser)+' / '+num(T.going);G[1].sum.textContent='1 in '+num(T.slope);G[2].sum.textContent=num(T.width)+' wide';showUnder(s,ramp);showBuilt(s,ramp);G[7].sum.textContent=T.calc?'On':'Off';G[8].sum.textContent=T.mat_tread||T.mat_riser||T.mat_struct?'Chosen':'Default';
+ var E=s.slab;$('tabT').hidden=!!E;$('tabT').parentNode.style.gridTemplateColumns=E?'1fr 1fr':'';if(E){if(cur1==='T')cur1='S';$('who').textContent=E.name?E.name+' is selected':E.many>1?E.many+' slab edges are selected':'New slab edge';$('sum').textContent=E.name?plural(E.pieces,'piece')+', '+m1(E.length)+' in all':'';$('bar').hidden=$('go').hidden=true;$('new_stair').className=$('new_ramp').className='';$('tabS').textContent=E.name?'This slab edge':E.many>1?'Slab edges':'Next slab edge';showSlab(E)}
+ $('bi').parentNode.hidden=!!(s.tool&&(s.tool.slab||s.tool.edit));$('keys').textContent=s.tool&&s.tool.piece?'Each change is one undo step.':s.tool&&s.tool.slab?'Tab puts it on the other side. Each click is one undo step.':'Arrow keys lock a direction. Shift holds it. Type a length, or 9r for nine risers.';$('t_finish').textContent=s.tool&&s.tool.slab?'Start another':s.tool&&s.tool.edit?(s.tool.edit==='from'?'Make':'Combine'):'Finish here';$('t_back').textContent=s.tool&&s.tool.piece?'Remove trim':s.tool&&s.tool.slab?'Take off last':s.tool&&s.tool.from?'Clear':'Step back';if(s.tool&&s.tool.piece)$('t_finish').hidden=true;$('t_cancel').textContent=s.tool&&(s.tool.slab||s.tool.edit&&s.tool.edit!=='combine'&&s.tool.edit!=='from')?'Done':'Cancel';
+ tab(cur1);if(s.toast)toast(s.toast)}
+function click(i,f){$(i).addEventListener('click',f)}
+click('tabS',function(){tab('S')});click('tabT',function(){tab('T')});click('tabP',function(){tab('P')});
+click('keep',function(){go('keep_type')});click('pr_new',function(){go('pr_new')});click('pr_rename',function(){var v=$('pn').value;sent='pn';go('pr_rename',{name:pick,to:v})});
+[['pflip','flip'],['pturn','turn']].forEach(function(a){click(a[0],function(){go('pr_edit',{name:pick,'do':a[1]})})});[['pupd','pr_update'],['pplace','pr_place'],['pcopy','pr_copy'],['pkeep','pr_keep']].forEach(function(a){click(a[0],function(){go(a[1],pick)})});
+click('pdel',function(){if($('pdel').textContent==='Delete')$('pdel').textContent='Click again to delete';else go('pr_delete',pick)});
+click('go',function(){go('continue')});click('add_rail',function(){go('railing')});click('new_stair',function(){go('draw','stair')});click('new_ramp',function(){go('draw','ramp')});click('new_slab',function(){go('slab')});
+['drag','line','add','remove'].forEach(function(k){click('ed_'+k,function(){go('edit',k)})});click('ed_combine',function(){go('combine')});click('new_from',function(){go('from')});click('from_turn',function(){go('from','turn')});click('from_fit',function(){go('from','fit')});click('sh_plan',function(){go('plan')});$('sh_body').onchange=function(){go('body',$('sh_body').value)};
+['t_finish','t_back','t_cancel','leave','save','load','list'].forEach(function(i){click(i,function(){go(i)})});
+var typeRow=JNRtypes($,go,function(){return S},function(v){loose=v});
+click('delete',function(){if($('delete').textContent==='Delete')$('delete').textContent='Click again to delete';else go('delete')});
+$('use_type').addEventListener('change',function(){var o=this.options[this.selectedIndex];if(o.dataset.lib)go('add_type',o.dataset.lib);else go('use_type',this.value)});$('from_click').addEventListener('change',function(){go('set',{key:'from_click',value:this.checked})});$('code').addEventListener('change',function(){go('code',this.value)});
+click('q',function(){var o=$('ref').hidden;$('ref').hidden=!o;$('q').setAttribute('aria-expanded',String(o))});
+$('align').addEventListener('click',function(e){if(e.target.dataset.v)go('set',{key:'align',value:e.target.dataset.v})});
+function height(k,v){var b=k==='base'?v:S.base,t=k==='top'?v:S.top,e='';if(v===null)e='Type a number, such as 3000 or 3 m.';else if(t-b<S.low)e='The top must be at least '+S.low+' mm above the bottom.';else if(t-b>100000)e='That is over 100 m high.';$('herr').textContent=e;Bar.err=e;if(!e){sent=k;go('set',{key:k,value:v})}else if(v!==null&&k)setTimeout(function(){show(S,1);$(k).value=num(S[k])},0)}
+['base','top'].forEach(function(k){$(k).addEventListener('change',function(){var q=JNRread(this.value,k==='top'?[S.base+S.low,S.base+100000]:[S.top-100000,S.top-S.low],true);if(Bar.guess!==null){Bar.err=q.err;$('herr').textContent=q.err}else height(k,q.v)});$(k).addEventListener('keydown',function(e){if(e.key==='Enter')this.blur()})});
+[['blev','base'],['tlev','top']].forEach(function(p){$(p[0]).addEventListener('change',function(){if(this.value!=='')height(p[1],parseFloat(this.value));else{$(p[1]).focus();$(p[1]).select()}})});
+document.querySelectorAll('[data-pick]').forEach(function(b){b.onclick=function(){go('pick',b.dataset.pick)}});
+return{show:show,back:function(){show(S,1)},ready:function(){go('ready')}};
+});
+</script>
+<script>
+jnrPage('rail',function(){
+var S=null,sent=null,loose=false,$=function(i){return document.getElementById(i)},go=function(n,d){Bar.sent=true;if(n==='type'&&S&&!loose)d['for']=S.type_name;sketchup.act('rail',n,d===undefined?null:d)};
+var num=function(v){return String(Math.round(v*10)/10)},el=function(t,x,c){var e=document.createElement(t);if(x)e.textContent=x;if(c)e.className=c;return e};
+function opts(s,l,v){s.textContent='';l.forEach(function(o){var e=el('option',o[1]);e.value=o[0];s.appendChild(e)});s.value=v}
+function put(e,v){if(document.activeElement!==e||sent===e.id){e.value=v;if(sent===e.id)sent=null}}
+// 1200, 1200 mm, 120 cm, 1.2 m, 47 in, 4 ft
+function mm(t){var m=/^\s*([-+]?\d*[.,]?\d+)\s*(mm|cm|m|in|"|ft|')?\s*$/i.exec(t);return m?parseFloat(m[1].replace(',','.'))*({cm:10,m:1000,'in':25.4,'"':25.4,ft:304.8,"'":304.8}[(m[2]||'').toLowerCase()]||1):null}
+function toast(t){window.JNRtoast(t)}
+// Number field with its own message. ok(value) sends it.
+function number(id,label,lim,ok){var d=el('div','', 'f'),l=el('label',label),i=document.createElement('input'),m=el('small');l.htmlFor=id;i.id=id;d.appendChild(l);d.appendChild(i);d.appendChild(m);m.hidden=true;
+ i.addEventListener('change',function(){var q=JNRread(i.value,lim(),/, mm$/.test(label)),v=q.v,e=Bar.err=q.err;
+  d.className=e?'f bad':'f';m.className=e?'err':'';m.dataset.err=e;m.textContent=e||m.dataset.note||'';m.hidden=!m.textContent;if(!e){sent=id;ok(v)}});
+ i.addEventListener('keydown',function(k){if(k.key==='Enter')i.blur();if(k.key==='Escape'){m.dataset.err='';d.className='f';show(S,1);i.blur()}});
+ d.note=function(t,b){if(m.dataset.err&&document.activeElement===i)return;m.dataset.err='';d.className='f';m.className='';m.dataset.note=t;m.textContent=t;if(b){m.appendChild(document.createTextNode(' '));m.appendChild(b)}m.hidden=!t};return d}
+// Drawing helpers. y is up in a profile, down on screen.
+var NS='http://www.w3.org/2000/svg',PR={model:[],library:[]},pick=null;
+function sv(w,h){var s=document.createElementNS(NS,'svg');s.setAttribute('viewBox','0 0 '+w+' '+h);return s}
+function path(s,loops,c){var p=document.createElementNS(NS,'path');p.setAttribute('class',c);p.setAttribute('d',loops.map(function(l){return'M'+l.map(function(q){return q[0].toFixed(2)+' '+q[1].toFixed(2)}).join('L')+'z'}).join(''));s.appendChild(p)}
+function thumb(p){var s=sv(100,60),x=p.pts.map(function(q){return q[0]}),y=p.pts.map(function(q){return q[1]}),w=Math.max.apply(0,x),h=Math.max.apply(0,y),k=Math.min(88/w,50/h),f=function(q){return[50+(q[0]-w/2)*k,30-(q[1]-h/2)*k]};path(s,[p.pts].concat(p.holes||[]).map(function(l){return l.map(f)}),'pf');return s}
+function matOpts(i,v){var m=S.materials.map(function(n){return[n,n]});if(v&&S.materials.indexOf(v)<0)m.push([v,v+' (missing)']);opts(i,[['','Default']].concat(m),v)}
+function libRow(box,p,add,drop){var d=el('div','','lib');d.appendChild(el('span',p));var a=el('button','Add'),x=el('button','Remove');a.title='Add to this model';a.onclick=function(){go(add,p)};x.title='Remove from the library only. Models keep their copy.';x.onclick=function(){if(x.textContent==='Remove')x.textContent='Sure?';else go(drop,p)};d.appendChild(a);d.appendChild(x);box.appendChild(d)}
+function keepBtn(b,st){b.textContent=st==='yes'?'\u2713 Saved in my library':st==='changed'?'Update my library':'Save to my library';b.disabled=st==='yes'}
+var pf={};['w','h'].forEach(function(k){pf[k]=number('ps_'+k,k==='w'?'Depth, back to front, mm':'Height, mm',function(){return[1,2000]},function(v){var p=cur(),d={name:p.name,'do':'size',w:p.w,h:p.h};d[k]=v;go('pr_edit',d)});$('psize').appendChild(pf[k])});
+function cur(){return PR.model.filter(function(p){return p.name===pick})[0]}
+function showProfiles(){if(!cur())pick=PR.model.length?PR.model[0].name:null;var b=$('plist');b.textContent='';PR.model.forEach(function(p){var c=el('button','','card');c.appendChild(thumb(p));c.appendChild(document.createTextNode(p.name));c.title=p.name;c.setAttribute('aria-pressed',String(p.name===pick));c.onclick=function(){pick=p.name;showProfiles()};b.appendChild(c)});
+ var p=cur();$('pd').hidden=!p;if(p){$('pname').textContent=p.name;put($('pn'),p.name);put($('ps_w'),num(p.w));put($('ps_h'),num(p.h));keepBtn($('pkeep'),p.saved);$('pdel').disabled=p.types>0;$('pdel').textContent='Delete';$('puse').textContent=p.types?'Used by '+plural(p.types,'railing type')+'. Changes here update those railings.':'Not used yet. Choose it for a rail, post or baluster under Type.'}
+ var l=$('plib');l.textContent='';PR.library.forEach(function(q){libRow(l,q.name,'pr_add','pr_drop')});if(!PR.library.length)l.appendChild(el('p','Nothing here that is not already in this model.','hint'))}
+function tab(t){['S','T','P'].forEach(function(k){$('p'+k).hidden=k!==t;$('tab'+k).setAttribute('aria-selected',String(k===t))})}
+function lnk(t,f){var b=el('button',t,'lnk');b.onclick=f;return b}
+function plural(n,w){return n+' '+w+(n===1?'':'s')}
+
+var F={},SH=[['lift','Up from the stair or line, mm','','Moves the whole railing up, or down with a minus number. To keep its posts on the floor, set Posts reach down under Type, Placement.'],['aside','In from the stair edge or line, mm','','Added to the distance in the type. A minus number goes out.']].map(function(q){var r=number(q[0],q[1],function(){return S.limits[q[0]]},function(v){go('shift',{key:q[0],value:v})});$('liftb').appendChild(r);r.title=q[3];return q[0]}),PA=[['over_a','Rail past first post, mm'],['over_b','Rail past last post, mm']].map(function(q){var r=number(q[0],q[1],function(){return S.limits.ext},function(v){go('shift',{key:q[0],value:v})});$('tipb').appendChild(r);return[q[0],r]}),PO=[['post_b','Last post'],['post_c','Posts at corners and landings'],['post_a','First post']].map(function(q){var r=el('div','','f'),l=el('label',q[1]),i=el('input'),n=el('small');i.type='checkbox';l.htmlFor=i.id=q[0];i.onchange=function(){go('shift',{key:q[0],value:i.checked})};r.appendChild(l);r.appendChild(i);r.appendChild(n);$('tipb').insertBefore(r,$('tipb').firstChild);return[q[0],i,n]});
+function set(path,v){go('type',{path:path,value:v})}
+// One row bound to a place in the type, such as ['post','max'].
+function row(box,label,path,kind,extra){var id='f_'+path.join('_'),k=path[path.length-1],r;
+ if(!kind)r=number(id,label,function(){return S.limits[k]},function(v){set(path,v)});
+ else{r=el('div','','f');var l=el('label',label),i=el(kind==='check'?'input':'select');l.htmlFor=i.id=id;if(kind==='check')i.type='checkbox';if(kind==='pick')opts(i,extra,'');i.onchange=function(){set(path,kind==='check'?i.checked:i.value)};r.appendChild(l);r.appendChild(i);r.note=function(t){var n=r.querySelector('small');if(!n){n=el('small');r.appendChild(n)}n.textContent=t}}
+ r.path=path;r.kind=kind;F[id]=r;box.appendChild(r);return r}
+function shapes(i,v,comp){i.textContent='';[['In this model',PR.model],['My library',PR.library]].forEach(function(g){if(!g[1].length)return;var x=el('optgroup');x.label=g[0];g[1].forEach(function(p){var e=el('option',p.name);e.value=p.name;x.appendChild(e)});i.appendChild(x)});if(comp){var c=el('option','Component: '+comp);c.value='*';i.appendChild(c);i.value='*';return}
+ if(v&&![].some.call(i.options,function(o){return o.value===v})){var m=el('option',v+' (kept copy)');m.value=v;i.appendChild(m)}i.value=v||''}
+function find(n){return PR.model.concat(PR.library).filter(function(p){return p.name===n})[0]}
+function icon(n){var p=find(n);return p?thumb(p):sv(10,10)}
+var b=$('g_b');row(b,'Layout',['bal','mode'],'pick',[['none','None'],['tread','A number on each tread'],['space','Evenly spaced']]);row(b,'On each tread',['bal','count']);row(b,'Widest spacing, mm',['bal','space']);row(b,'Bottom at',['bal','on'],'pick',[]);row(b,'Bottom offset, mm',['bal','lo']);row(b,'Top at',['bal','to'],'pick',[]);row(b,'Top offset, mm',['bal','hi']);var pat=el('div');b.appendChild(pat);var padd=el('button','Add another shape to the pattern');padd.onclick=function(){go('part_add')};b.appendChild(padd);row(b,'Material',['bal','mat'],'mat').className='f mt';
+b=$('g_p');var psh=el('div','','sh');b.appendChild(psh);row(b,'First post',['post','first'],'check');row(b,'Last post',['post','last'],'check');row(b,'At corners',['post','corners'],'check');row(b,'Where a slope starts or ends',['post','slopes'],'check');row(b,'Most space between posts, mm',['post','max']);row(b,'Rise above the top rail, mm',['post','up']);row(b,'Beside a landing, stand',['post','stand'],'pick',[['land','On the landing'],['step','On the step below it'],['edge','At the edge, through to the step']]);row(b,'Material',['post','mat'],'mat');
+b=$('g_f');row(b,'Fill with',['fill','kind'],'pick',[['none','Nothing'],['panel','Flat panel, such as glass'],['comp','My component, stretched']]);var fcomp=el('button','Pick a component');fcomp.onclick=function(){go('comp',{where:'fill'})};b.appendChild(fcomp);row(b,'Thickness, mm',['fill','t']);row(b,'Gap at posts, mm',['fill','gap']);row(b,'Start above the floor line, mm',['fill','low']);row(b,'Stop below the top rail, mm',['fill','high']);row(b,'Material',['fill','mat'],'mat');
+b=$('g_o');row(b,'In from the edge, mm',['offset']);row(b,'Posts reach down, mm',['drop']);
+b=$('g_e');row(b,'Rail past first post, mm',['ext']);row(b,'Rail past last post, mm',['ext_end']);row(b,'At corners',['corner'],'pick',[['one','One piece'],['mitre','Mitred pieces'],['square','Square ends']]);row(b,'Where a run starts higher',['join'],'pick',[['auto','Slope to meet it'],['vertical','Upright joint']]);F.f_ext.title=F.f_ext_end.title='How far the top rail goes on past the post. 0 stops it at the post. On a stair the first post is at the bottom.';F.f_corner.title='Pieces are separate groups, easier to cut and change. Curves stay in one piece.';F.f_join.title='Used on the inside of a turn without a post. A post there takes both rails.';
+F.f_offset.title='From the edge of the stair or the drawn line. A minus number fixes it to the outside. Then let the posts reach down.';F.f_bal_space.title='Balusters are never further apart than this, centre to centre.';F.f_post_first.title='At the bottom of a stair, or where a line starts.';F.f_post_last.title='At the top of a stair, or where a line ends.';F.f_post_max.note('0 adds none in between.');F.f_post_up.title='0 ends the post under the top rail.';F.f_post_stand.title='Posts move just enough to stand on one surface. At a corner they stay on the landing.';
+function shapeRow(box,name,comp,onpick,ondrop){box.textContent='';box.appendChild(comp?sv(10,10):icon(name));var i=el('select');i.setAttribute('aria-label','Shape');shapes(i,name,comp);i.onchange=function(){if(i.value!=='*')onpick(i.value)};box.appendChild(i);var x=el('button',ondrop?'Remove':'Edit');x.onclick=ondrop||function(){pick=name;showProfiles();tab('P')};box.appendChild(x)}
+function rails(T){var B=$('rails');if(B.contains(document.activeElement)&&document.activeElement.tagName==='INPUT'&&!sent)return;var f=document.activeElement&&B.contains(document.activeElement)?document.activeElement.id:null;sent=null;B.textContent='';
+ T.rails.forEach(function(r,i){var d=el('div','','rail'),s=el('div','','sh'),g=el('div','','g4');d.appendChild(el('b',i===0?'Top rail':'Rail '+(i+1)));shapeRow(s,r.shape,null,function(v){set(['rails',i,'shape'],v)},T.rails.length>1?function(){go('rail_drop',i)}:null);d.appendChild(s);
+  [['h','Height','From the floor or the front of the steps to the top of the rail, mm'],['off','Offset','Sideways, mm. Plus goes out, away from the steps. Minus goes in'],['n','How many','The same rail repeated upwards'],['step','Apart','From one to the next, mm']].forEach(function(q){var l=el('label',q[1]),n=el('input');n.id='r_'+i+'_'+q[0];n.value=num(r[q[0]]);l.title=q[2];if(q[0]==='step')n.disabled=r.n<2;n.onchange=function(){var a=JNRread(n.value,S.limits[q[0]],q[0]!=='n'),v=a.v;if(a.err){Bar.err=a.err;return}sent=n.id;set(['rails',i,q[0]],v)};n.onkeydown=function(k){if(k.key==='Enter')n.blur()};l.appendChild(n);g.appendChild(l)});d.appendChild(g);
+  var m=el('div','','f mt'),ml=el('label','Material'),mi=el('select');ml.htmlFor=mi.id='rm_'+i;matOpts(mi,r.mat);mi.onchange=function(){set(['rails',i,'mat'],mi.value)};m.appendChild(ml);m.appendChild(mi);d.appendChild(m);B.appendChild(d)});if(f&&$(f))$(f).focus()}
+// Where balusters start and stop on level ground.
+function balEnds(T,top,th){var b=T.bal,o=T.rails[b.on-1],t=T.rails[b.to-1],p=t&&find(t.shape);if(!o&&b.on!=='floor'&&(T.rails.length>1||T.rails[0].n>1))o=T.rails.slice().sort(function(x,y){return x.h-y.h})[0];return[(o?o.h:0)+b.lo,(t?t.h+(t.n-1)*t.step-(p?p.h:40):top-2*th)+b.hi]}
+// Side view on level ground: 1500 mm between two posts.
+function preview(T){var v=$('prev');v.textContent='';var top=Math.max.apply(0,T.rails.map(function(r){return r.h+(r.n-1)*r.step}).concat([300])),k=Math.min(118/(top+Math.max(0,T.post.up)),.16),X=function(x){return 170+(x-750)*k},Y=function(y){return 138-y*k};function bx(x,y,w,h,c){var r=document.createElementNS(NS,'rect');r.setAttribute('x',X(x));r.setAttribute('y',Y(y+h));r.setAttribute('width',Math.max(.8,w*k));r.setAttribute('height',Math.max(.8,h*k));r.setAttribute('class',c);v.appendChild(r)}
+ var L=(T.post.max>0?Math.min(1500,T.post.max):1500),p=find(T.post.shape),pw=p?p.w:0,tp=find(T.rails.length?T.rails[0].shape:''),th=tp?tp.h/2:0;bx(-600,-60,2700,60,'fl');
+ if(T.fill.kind!=='none')bx(750-L/2+pw/2+T.fill.gap,T.fill.low,L-pw-2*T.fill.gap,Math.max(10,top-T.fill.high-T.fill.low),'g');
+ if(T.bal.mode!=='none'){var n=T.bal.mode==='tread'?Math.round(L/(280/T.bal.count)):Math.max(1,Math.ceil(L/T.bal.space-1e-6)),e=balEnds(T,top,th),lo=e[0];for(var i=1;i<n;i++){var q=T.bal.parts[(i-1)%T.bal.parts.length],s=find(q.shape),w=s?s.w:30;if(e[1]>lo)bx(750-L/2+L*i/n-w/2,lo,w,e[1]-lo,'r')}}
+ T.rails.forEach(function(r){var s=find(r.shape),h=s?s.h:40;for(var i=0;i<r.n;i++)bx(750-L/2-120,r.h+i*r.step-h,L+240,h,'r')});if(p)[-1,1].forEach(function(e){if(T.post[e<0?'first':'last']===false)return;bx(750+e*L/2-pw/2,-T.drop,pw,top-th+(Math.abs(T.post.up)<.01?0:T.post.up+th)+T.drop,'r')})}
+function mixedType(U,s){if(!s.mixed)return;var e=el('option','Different types');e.value='';e.disabled=true;U.insertBefore(e,U.firstChild);U.value='';}
+function show(s,quiet){S=s;if(s.profiles)PR=s.profiles;var T=s.type,sel=!!s.selected;if(s.show_profile)pick=s.show_profile;if(s.tab)tab({profiles:'P'}[s.tab]||'S');showProfiles();
+ $('inside').hidden=!s.inside;$('intext').textContent=s.inside==='path'?'Change the line with Line, Move and Eraser. Click outside the railing, or press Done, and it is built along the line.':'You opened this railing to change parts by hand. The next update of the railing redraws them.';$('idle').hidden=!!s.tool;$('busy').hidden=!s.tool;if(s.tool){$('bt').textContent=s.tool.title;$('step').textContent=s.tool.text;$('t_finish').hidden=!s.tool.finish;$('t_back').hidden=!s.tool.back;$('t_back').textContent=s.tool.undo||'Step back';$('t_cancel').textContent=s.op?'Done':'Cancel'}
+ $('who').textContent=sel?s.selected+' is selected':s.many?s.many+' railings are selected':'No railing selected';$('sum').textContent=sel?s.where:s.mixed?'They have different types. Choose one type below to give it to all of them.':s.many?'A type chosen below goes to all of them. Select one railing for its own offsets, posts and path.':'The settings below are for the next railing.';$('liftb').parentNode.hidden=!!s.many;$('tips').hidden=!(sel&&s.open);$('draw').className=sel?'':'main';$('how').hidden=sel;$('tabS').textContent=sel?'This railing':'Next railing';$('tabT').textContent='Type'+(s.users?' ('+s.users+' used)':'');
+ var U=$('use_type');U.textContent='';[['In this model',s.types.concat(s.known?[]:[s.type_name]),0],['My library',s.lib_types.filter(function(x){return s.types.indexOf(x)<0}),1]].forEach(function(g){if(!g[1].length)return;var x=el('optgroup');x.label=g[0];g[1].forEach(function(n){var e=el('option',n);e.value=(g[2]?'+':'')+n;if(g[2])e.dataset.lib=n;x.appendChild(e)});U.appendChild(x)});U.value=s.type_name;mixedType(U,s);
+ $('place').hidden=$('qty').hidden=$('ends').hidden=!sel;$('ends_off').hidden=!s.trimmed;['trim','split','join'].forEach(function(k){var b=$('op_'+k),on=s.op===k;b.setAttribute('aria-pressed',String(on));b.style.background=on?'#1a1a1a':'';b.style.color=on?'#fff':''});if(sel){$('where').textContent=s.where+'.';$('where').hidden=s.on_stair;$('tiph').textContent=s.on_stair?'First is at the bottom of the stair, last at the top.':'First is where the line starts.';$('flip').textContent=s.on_stair?'Move to the other side':'Flip in and out';$('restore').hidden=!s.skip;$('restore').textContent=s.on_stair&&s.changed?'Put it back on the edge of the stair':'Bring back removed parts';$('path_edit').textContent=s.inside==='path'?'Done':'Edit path';$('phint').textContent='Or double-click the railing. Change its line with Line, Move and Eraser.';
+  var push=s.counts.push||0,tight=s.counts.tight||0;$('tight').hidden=!(push||tight);$('tight_b').hidden=!push;if(push||tight){$('tight_t').textContent=push?'This railing is too close to the edge for its posts. They go into a step or stringer.':(tight===1?'1 post has':tight+' posts have')+' no room to stand on one surface, so '+(tight===1?'it goes':'they go')+' into a step. Use a thinner post, or move the path.';$('tight_b').textContent='Move it in by '+num(push)+' mm';$('tight_b').onclick=function(){go('shift',{key:'aside',value:Math.round((s.aside+push)*1000)/1000})}}
+  var c=$('counts');c.textContent='';[['All rails, total length',(Math.round(s.counts.length/100)/10)+' m'],['Posts',s.counts.posts],['Balusters',s.counts.bars],['Panels',s.counts.panels],['Widest clear gap',s.counts.gap?s.counts.gap+' mm':'']].forEach(function(q){if(!q[1])return;var d=el('div','','f');d.appendChild(el('span',q[0]));d.appendChild(el('span',String(q[1])));c.appendChild(d)})}
+ SH.forEach(function(k){put($(k),num(s[k]))});$('ground').checked=!!s.ground;$('ground').parentNode.hidden=!!s.on_stair||!!s.picked;$('stand').textContent=s.op==='stand'?'Click a face in the model':s.picked?'Pick another face to stand on':'Pick a face to stand on';$('unstand').hidden=!s.picked;var turns=!!(T.post.corners||T.post.slopes);PO.forEach(function(a){var k={post_a:'first',post_b:'last',post_c:'corners'}[a[0]],none=!T.post.shape,has=k==='corners'?turns:!!T.post[k];a[1].checked=!!s[a[0]];a[1].disabled=none;a[2].textContent=none?'This type has no posts.':!!s[a[0]]===has?'':'Only this railing. Its type has '+(has?(k==='corners'?'them':'one'):'none')+'.'});PA.forEach(function(a,i){var t=i?T.ext_end:T.ext;a[1].hidden=!s.open;if(!s.open)return;put($(a[0]),num(s[a[0]]));a[1].note((s.cut_ends||[]).indexOf(i?'b':'a')>=0?'This end was trimmed or made longer by hand, so this number is not used. Remove trims below to use it.':s[a[0]]===t?'':'Only this railing. Its type has '+num(t)+'.')});
+ typeRow(s,'railing',sel);put($('name'),s.type_name);keepBtn($('keep'),s.lib_type);
+ var why=s.users>0?'To delete it, first give '+(s.users===1?'its railing':'its '+s.users+' railings')+' another type.':s.types.length<2?'A model needs at least one type.':'';$('delete').disabled=!!why;$('delete').title=why;$('delete').textContent='Delete';
+ rails(T);preview(T);var RN=T.rails.map(function(r,i){return[String(i+1),(i?'Rail '+(i+1):'Top rail')+', '+num(r.h)+' high']});opts($('f_bal_on'),[['floor','Tread or floor'],['rail','Lowest rail']].concat(RN),'');opts($('f_bal_to'),[['top','Highest rail']].concat(RN),'');Object.keys(F).forEach(function(id){var r=F[id],v=r.path.reduce(function(o,k){return o[k]},T),i=$(id);if(!r.kind)put(i,num(v));else if(r.kind==='check')i.checked=v;else if(r.kind==='mat')matOpts(i,v);else i.value=v});
+ pat.textContent='';T.bal.parts.forEach(function(p,i){var d=el('div','','sh');shapeRow(d,p.shape,p.comp,function(v){set(['bal','parts',i],{shape:v})},T.bal.parts.length>1?function(){go('part_drop',i)}:null);pat.appendChild(d);var c=el('button',p.comp?'Pick a different component':'Use a component instead');c.style.marginBottom='8px';c.onclick=function(){go('comp',{where:'bal',i:i})};pat.appendChild(c)});
+ shapeRow(psh,T.post.shape,null,function(v){set(['post','shape'],v)});var none=el('option','No posts');none.value='';psh.querySelector('select').insertBefore(none,psh.querySelector('select').firstChild);if(!T.post.shape)psh.querySelector('select').value='';
+ var bm=T.bal.mode,fk=T.fill.kind;F.f_bal_count.hidden=bm!=='tread';[F.f_bal_space,F.f_bal_on,F.f_bal_lo,F.f_bal_to,F.f_bal_hi,F.f_bal_mat,pat,padd].forEach(function(x){x.hidden=bm==='none'});var be=balEnds(T,Math.max.apply(0,T.rails.map(function(r){return r.h+(r.n-1)*r.step})),0);F.f_bal_hi.note(be[1]<=be[0]?'The top is below the bottom, so no balusters are made.':'');F.f_bal_space.firstChild.textContent=bm==='tread'?'Spacing on landings, mm':'Widest spacing, mm';fcomp.hidden=fk!=='comp';fcomp.textContent=T.fill.comp?'Component: '+T.fill.comp:'Pick a component';['gap','low','high','mat'].forEach(function(k){F['f_fill_'+k].hidden=fk==='none'});F.f_fill_t.hidden=fk!=='panel';
+ $('s_r').textContent=plural(T.rails.reduce(function(a,r){return a+r.n},0),'rail');$('s_b').textContent=bm==='none'?'None':bm==='tread'?T.bal.count+' on each tread':'Every '+num(T.bal.space);$('s_p').textContent=T.post.shape||'None';$('s_f').textContent=fk==='none'?'None':fk==='panel'?'Flat panel':'Component';$('s_o').textContent=num(T.offset)+' in from edge';
+ var tl=$('tlib');tl.textContent='';s.lib_types.forEach(function(n){libRow(tl,n,'add_type','drop_type')});if(!s.lib_types.length)tl.appendChild(el('p','Empty. Save a type above and it will be here in every model.','hint'));
+ if(s.toast)toast(s.toast)}
+function click(i,f){$(i).addEventListener('click',f)}
+click('tabS',function(){tab('S')});click('tabT',function(){tab('T')});click('tabP',function(){tab('P')});
+click('path_edit',function(){go('path')});$('stand').onclick=function(){go('ends','stand')};$('unstand').onclick=function(){go('shift',{key:'ground',value:true})};$('ground').onchange=function(){go('shift',{key:'ground',value:$('ground').checked})};
+['draw','flip','restore','t_finish','t_back','t_cancel','leave','save','load','rail_add','list','ends_off'].forEach(function(i){click(i,function(){go(i)})});['trim','split','join'].forEach(function(k){click('op_'+k,function(){go('ends',k)})});click('keep',function(){go('keep_type')});click('pr_new',function(){go('pr_new')});click('pr_rename',function(){var v=$('pn').value;sent='pn';go('pr_rename',{name:pick,to:v})});
+[['pflip','flip'],['pturn','turn']].forEach(function(a){click(a[0],function(){go('pr_edit',{name:pick,'do':a[1]})})});[['pupd','pr_update'],['pplace','pr_place'],['pcopy','pr_copy'],['pkeep','pr_keep']].forEach(function(a){click(a[0],function(){go(a[1],pick)})});
+click('pdel',function(){if($('pdel').textContent==='Delete')$('pdel').textContent='Click again to delete';else go('pr_delete',pick)});
+var typeRow=JNRtypes($,go,function(){return S},function(v){loose=v});click('delete',function(){if($('delete').textContent==='Delete')$('delete').textContent='Click again to delete';else go('delete')});
+$('use_type').addEventListener('change',function(){var o=this.options[this.selectedIndex];if(o.dataset.lib)go('add_type',o.dataset.lib);else go('use_type',this.value)});
+return{show:show,back:function(){show(S,1)},ready:function(){go('ready')}};
+});
+Pages.stair.ready();Pages.rail.ready();
+</script></body></html>

@@ -1,0 +1,268 @@
+require 'sketchup.rb'
+require 'json'
+
+module JNRStair
+  ROOT = File.dirname(__FILE__).dup.force_encoding('UTF-8').freeze unless const_defined?(:ROOT, false)
+  %w[native library window common update types].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
+  Native = JNRStairRailing::Native unless const_defined?(:Native, false)
+  PickTool = JNRStairRailing::PickTool unless const_defined?(:PickTool, false)
+  %w[kernel shape plan along edges slab codes profile library store seams assembled build_up builder slab_build shape_build preview tools line_up edit_tool from_tool slab_tool piece_tool open_edit panel].each { |f| require File.join(ROOT, "#{f}.rb") }
+
+  class << self
+    include JNRStairRailing::Common
+    attr_accessor :tool
+
+    def title() 'JNR Stair' end
+
+    # Settings for the next stair, kept per open model.
+    # What the next stair will be. 'from_click': it starts at the height one clicks. 'fixed': its top
+    # was pointed at or typed as a height in the model, so the start does not move it.
+    def draft(model)
+      @drafts ||= {}
+      types = Store.types(model)
+      d = (@drafts[model.object_id] ||= { 'base' => 0.0, 'top' => 3000.0, 'align' => 'center', 'from_click' => true, 'fixed' => false, 'width' => 0.0, 'going' => 0.0 })
+      JNRStairRailing::Types.keep(d, types)
+    end
+
+    # The code shown behind the "?" button. A personal preference, not stair data.
+    def code
+      id = Sketchup.read_default('JNR_Stair', 'code', 'rmi_public')
+      Codes::LIST.key?(id) ? id : 'none'
+    end
+
+    def code=(id)
+      Sketchup.write_default('JNR_Stair', 'code', id) if Codes::LIST.key?(id)
+    end
+
+    # Picks a stair or ramp type to match the button, without changing any existing type.
+    def use_form(model, form)
+      types = Store.types(model)
+      d = draft(model)
+      return if types[d['type']]['form'] == form
+      @last ||= {}
+      @heights ||= {}
+      @heights[types[d['type']]['form']] = d['top'] - d['base']
+      name = types.key?(@last[form]) && types[@last[form]]['form'] == form ? @last[form] : types.keys.find { |k| types[k]['form'] == form }
+      unless name
+        name, data = Kernel::STARTERS.find { |_, v| (v['form'] || 'stair') == form }
+        name = Panel.free_name(types, name)
+        Builder.operation(model, "Add #{form} type") { Store.save_types(model, types.merge(name => Kernel.clean_type(data))) || true }
+      end
+      @last[types[d['type']]['form']] = d['type']
+      d['type'] = name
+      d['width'] = d['going'] = 0.0
+      # Each form keeps its own usual height.
+      d['top'] = d['base'] + (@heights[form] || (form == 'ramp' ? 500.0 : 3000.0))
+      d['fixed'] = false
+    end
+
+    # Lines or faces that are selected are used at once. Otherwise one draws freely.
+    def start_draw(form = nil)
+      Native.greet
+      return start_from(form) if form && Sketchup.active_model.selection.any? { |e| e.is_a?(Sketchup::Edge) || e.is_a?(Sketchup::Face) }
+      Panel.leave(Sketchup.active_model)
+      Sketchup.active_model.selection.clear
+      use_form(Sketchup.active_model, form) if form
+      Sketchup.active_model.select_tool(DrawTool.new)
+    end
+
+    # A stair or ramp from a drawn line, or from one face for each step.
+    def start_from(form = nil)
+      model = Sketchup.active_model
+      Panel.leave(model)
+      picked = model.selection.to_a.select { |e| e.is_a?(Sketchup::Edge) || e.is_a?(Sketchup::Face) }
+      form ||= Store.types(model)[draft(model)['type']]['form']
+      model.selection.clear # so that the panel shows the settings of the new one
+      use_form(model, form)
+      model.select_tool(FromTool.new(form, picked))
+    end
+
+    # Works on the selected stair, or lets one click it first.
+    def with_stair(text, &work)
+      model = Sketchup.active_model
+      g = Store.selected(model)
+      return work.call(g) if g
+      model.select_tool(PickTool.new(text, lambda { |e| Store.stair?(e) }, JNRStair, &work))
+    end
+
+    def start_continue
+      with_stair('Click the unfinished stair or ramp to go on with.') do |g|
+        next Panel.say("#{g.name} reaches its top already. To go higher, raise its top in the panel, or pull it up with Scale.") || Panel.refresh if Store.spec(g)['complete']
+        Panel.leave(g.model)
+        g.model.select_tool(DrawTool.new(g))
+      end
+    end
+
+    # Continues the selected slab edge, or starts one, with any selected edges and faces.
+    def start_slab(model = Sketchup.active_model)
+      Panel.leave(model)
+      group = SlabBuild.selected(model)
+      first = group ? [] : model.selection.to_a.select { |e| e.is_a?(Sketchup::Edge) || e.is_a?(Sketchup::Face) }
+      model.select_tool(SlabTool.new(group, first))
+    end
+
+    # Dragging runs and turns, or adding and removing landings. The same as a double-click.
+    def start_edit(mode = 'drag')
+      with_stair('Click the stair or ramp to change. A double-click with the Select tool does the same.') do |g|
+        model = g.model
+        spec = Store.spec(g)
+        next (OpenEdit.open(g) unless OpenEdit.editing?(g)) if spec['shape']
+        next start_continue if !spec['complete'] && mode == 'drag' && !(tool.is_a?(EditTool) && tool.group == g)
+        Panel.leave(model)
+        next tool.mode = mode if tool.is_a?(EditTool) && tool.group == g
+        model.select_tool(EditTool.new(g, mode))
+      end
+    end
+
+    # Makes these stairs again, inside a step that is open already.
+    def rebuild(groups)
+      groups.reject { |g| OpenEdit.editing?(g) }.group_by(&:definition).each_value do |same|
+        alike = same.map { |g| Store.spec(g) }.uniq.length == 1 && same.length == same[0].definition.instances.length
+        (alike ? [same] : same.map { |g| [g] }).each { |l| s = Store.spec(l[0]); Builder.build(l[0], s, Store.type_of(l[0].model, l[0], s), l) }
+      end
+    end
+
+    # Two stairs that meet at one height become one.
+    def start_combine
+      model = Sketchup.active_model
+      Panel.leave(model)
+      model.select_tool(CombineTool.new(model.selection.to_a.select { |e| Store.stair?(e) }.first(2)))
+    end
+
+    def start_elevations
+      Sketchup.active_model.select_tool(ElevationTool.new)
+    end
+
+    # A copied stair keeps its name, so give the newer one the next free number.
+    def renumber(model)
+      seen = {}
+      twins = (Store.stairs(model) + SlabBuild.all(model)).sort_by(&:persistent_id).select do |g|
+        next false unless g.name =~ /\A(ST|RP|SE)-\d+\z/
+        seen[g.name] ? true : (seen[g.name] = true) && false
+      end
+      return if twins.empty?
+      Builder.operation(model, 'Number copies', true) do
+        twins.each { |g| g.name = SlabBuild.edge?(g) ? SlabBuild.next_mark(model) : Store.next_mark(model, g.name[0, 2]) }
+        true
+      end
+      Panel.refresh
+    end
+
+    # Keeps JNR Align & Distribute from moving parts inside a stair, which the next
+    # rebuild would put back. Only uses Align's public calls, and does nothing without it.
+    def join_align
+      align = defined?(JNR::AlignDistribute::API_VERSION) ? JNR::AlignDistribute : nil
+      return unless align && align.respond_to?(:guard)
+      align.guard('JNR Stair') { |entity, _move| part_reason(entity) }
+    rescue StandardError => e
+      log(e)
+    end
+
+    def part_reason(entity)
+      home = entity.parent
+      while home.is_a?(Sketchup::ComponentDefinition)
+        owner = home.instances.find { |i| Store.stair?(i) || SlabBuild.edge?(i) }
+        return if owner && OpenEdit.editing?(owner) && !entity.is_a?(Sketchup::Group) # its faces are there to be moved
+        return "is part of #{owner.name}. Close that group and move all of it instead." if owner
+        home = home.instances.empty? ? nil : home.instances[0].parent
+      end
+      nil
+    end
+
+    # Observers must not change the model themselves, so this runs just after.
+    def undone() @undone = true end
+
+    def later(model)
+      join_align # Align may have been turned on or reloaded since
+      return if @waiting || (model.get_attribute(DICT, 'types').nil? && model.get_attribute(DICT, 'edges').nil?)
+      @waiting = true
+      @undone = false
+      UI.start_timer(0.15, false) do
+        @waiting = false
+        next if @undone # after an undo, change nothing
+        begin
+          if model.valid?
+            next if OpenEdit.watch(model) == true
+            OpenEdit.scaled(model)
+            renumber(model)
+            SlabBuild.follow(model)
+          end
+        rescue StandardError => e
+          log(e)
+        end
+      end
+    end
+
+    # An undo can end inside a group that only opened to start a tool. Then it goes one further.
+    def after_undo(model, redo_ = false)
+      undone
+      UI.start_timer(0.02, false) { OpenEdit.skip_step(model, redo_) if model.valid? }
+      Panel.refresh
+    end
+
+    def watch(model)
+      model.selection.add_observer(@sel_observer ||= SelectionWatch.new)
+      model.add_observer(@model_observer ||= ModelWatch.new)
+      later(model) # a model saved while a stair was open is put right
+      Panel.refresh
+    end
+
+    # The right-click menu. What a double-click does comes first.
+    def context(m, model)
+      list = model.selection.to_a
+      g = Store.selected(model)
+      e = SlabBuild.selected(model)
+      if (model.active_path || []).any? { |x| OpenEdit.editing?(x) } && list.none? { |x| x.is_a?(Sketchup::Group) }
+        m.add_item('Done, build it from these faces') { model.close_active }
+      elsif e
+        m.add_item('Add or remove edges') { start_slab }
+        sub = m.add_submenu('Slab edge pieces')
+        PieceTool::MODES.each { |k, v| sub.add_item(v) { Panel.start_piece(model, k) } }
+        m.add_item('Slab edge sizes and profile') { Panel.show }
+        m.add_item('Open to change by hand') { OpenEdit.by_hand(e) }
+      elsif list.length > 1 && list.all? { |x| SlabBuild.edge?(x) }
+        m.add_item('Join these slab edges') { Panel.join_all(model) }
+      elsif list.length == 2 && list.all? { |x| Store.stair?(x) }
+        m.add_item('Combine these stairs') { start_combine }
+      elsif list.any? && list.all? { |x| x.is_a?(Sketchup::Edge) || x.is_a?(Sketchup::Face) }
+        m.add_item('Make a stair from this') { start_from('stair') }
+        m.add_item('Make a ramp from this') { start_from('ramp') }
+        m.add_item('Put a slab edge on this') { start_slab }
+      elsif g
+        spec = Store.spec(g)
+        ramp = Kernel.ramp?(Store.type_of(model, g, spec))
+        word = ramp ? 'ramp' : 'stair'
+        m.add_item(spec['shape'] ? "Edit the faces of this #{word}" : spec['complete'] ? "Edit shape of this #{word}" : "Continue this #{word}") { start_edit }
+        unless spec['shape']
+          m.add_item('Line up an edge with a wall or line') { start_edit('line') }
+          m.add_item('Add a landing') { start_edit('add') }
+          m.add_item('Remove a landing') { start_edit('remove') } if spec['runs'].length > 1
+          m.add_item('Combine with another') { start_combine }
+        end
+        types = Store.types(model).select { |_, t| t['form'] == (ramp ? 'ramp' : 'stair') }.keys
+        Native.type_menu(m, types, spec['type']) { |n| Panel.use_type(model, n) }
+        m.add_item("#{word.capitalize} sizes and heights") { Panel.show }
+        m.add_item('Open to change by hand') { OpenEdit.by_hand(g) }
+      end
+    rescue StandardError => x
+      log(x)
+    end
+  end
+
+  class SelectionWatch < Sketchup::SelectionObserver
+    def onSelectionBulkChange(_s) Panel.refresh end
+    def onSelectionCleared(_s) Panel.refresh end
+    def onSelectionAdded(_s, _e) Panel.refresh end
+    def onSelectionRemoved(_s, _e) Panel.refresh end
+  end
+
+  class ModelWatch < Sketchup::ModelObserver
+    def onTransactionCommit(m) JNRStair.later(m) end
+    def onTransactionUndo(m) JNRStair.after_undo(m) end
+    def onTransactionRedo(m) JNRStair.after_undo(m, true) end
+    def onActivePathChanged(m)
+      JNRStair.later(m) # edges changed inside a group can be followed once it is closed
+      Panel.refresh
+    end
+  end
+end

@@ -1,0 +1,169 @@
+# JNR Stair and Railing for SketchUp
+
+Stairs, ramps, railings and slab edges with types, like in Revit. Draw a line, get a finished
+stair with railings, and change any size later. Everything is real SketchUp geometry in clean
+groups and components.
+
+![A concrete stair with a landing and timber railings, and a ramp with steel posts and cables](docs/images/overview.png)
+
+## What it does
+
+- **Stairs and ramps** are drawn by clicking where each run ends, or made from lines or faces
+  you already have. Steps, landings and heights are worked out for you.
+- **Railings** follow a stair, a ramp or any drawn line, on either side.
+- **Slab edges** put a profile along the edges of a stair, ramp or slab.
+- **Types and profiles.** Change a type and everything that uses it changes. Draw your own
+  profiles as faces.
+- **Parts follow each other.** Change the stair and its railings follow.
+- **One Undo** reverses each step.
+
+Building codes are never enforced. The small **?** in the panel compares your sizes with one,
+if you want that.
+
+![A stair with its parts named: top rail, balusters, bottom rail, step, first and last post, corner post, landing and run](docs/images/parts.png)
+
+## Start
+
+```mermaid
+flowchart LR
+  A([Draw stair]) --> B[Click the start,<br/>then the end of each run]
+  B --> C[Click Draw railing,<br/>then the stair]
+  C --> D[Change sizes<br/>in the panel]
+  D --> E[Double-click any part<br/>to edit it]
+```
+
+Pick **Draw stair** and click. The pink preview shows what you will get, and the box says what to do next:
+
+![The preview of a stair while drawing, with a box that says how many risers are left](docs/images/draw-stair.png)
+
+Everything is on one toolbar and in one panel, which shows the page of what you select:
+
+![The toolbar, and three pages of the panel: this stair, this railing and the railing type](docs/images/panel.png)
+
+## Edit
+
+| Double-click | What you can do |
+|---|---|
+| A stair or ramp | Drag its runs, landings and turns |
+| A stair made from faces | Change the faces with SketchUp's own tools, then click outside |
+| A railing | Draw, move or erase its line, then click outside |
+| A slab edge | Add or remove edges |
+
+![A stair with handles: triangles make a run longer, shorter or turn it, squares move a run](docs/images/edit-stair.png)
+
+Parts that belong together follow each other:
+
+```mermaid
+flowchart LR
+  T[Type] -- sizes, profiles, materials --> S[Stair or ramp]
+  R[Railing type] -- rails, posts, balusters --> G[Railing]
+  S -- shape and height --> G
+  L[Drawn line] -- path --> G
+  W[Wall or face] -- where it ends or stands --> G
+  P[Profile] --> T
+  P --> R
+```
+
+## Stairs
+
+![Side view of a stair with the total height, riser and run depth marked. 3000 mm with risers of at most 175 gives 18 risers of 166.7 mm](docs/images/stair-heights.png)
+
+Concrete, steel or wood, with stringers, treads and nosings from the same profiles as the
+railings.
+
+![Four stairs: steel plate stringers, closed wooden stringers, a central steel beam and steel channels](docs/images/steel-and-wood.png)
+
+Curved, winding and odd-shaped stairs are made from faces, one for each step:
+
+![A ring of 18 faces in plan, and the curved stair with railings made from it](docs/images/stair-from-faces.png)
+
+Two stairs can be combined into one, and an edge of a run or landing can be lined up with a
+wall or line.
+
+## Railings
+
+![The same stair with four railing types: timber balusters, steel posts and cables, glass panels and flat bar](docs/images/railing-types.png)
+
+These four are there to start with. Duplicate one and change what you like:
+
+![A railing from the front and the side with rail height, baluster spacing, space between posts, rise above the top rail and distance in from the edge marked](docs/images/railing-type.png)
+
+To change where a railing goes, double-click it and draw:
+
+![Four steps: double-click the railing, its line appears, change the line, click outside and it is built](docs/images/edit-railing-line.png)
+
+- Posts and balusters are cut to the surface they meet, and posts stand on one step or landing.
+- Rails are mitred at corners, also where they turn into a slope.
+- The first, last and corner posts can be switched on and off for one railing.
+- Rails can be trimmed, extended, split and joined. **Stand on a face** takes the posts to any
+  face you pick.
+
+![A lower rail and a handrail that turn a corner into a slope, with matching cuts](docs/images/sloping-corner.png)
+
+End a railing on a wall and it follows that wall when it moves:
+
+![A timber railing whose last post stands against a wall](docs/images/railing-to-wall.png)
+
+## Slab edges
+
+![Three sections through a slab: a ground edge below it, a kerb on top of it, and a profile of your own at its side](docs/images/slab-edges.png)
+
+## Install
+
+1. Download `dist/jnr_stair_railing_2.11.0.rbz`.
+2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
+3. Restart SketchUp and open **Extensions > JNR Stair and Railing**.
+
+It replaces the older JNR Stair and JNR Railing. Models made with those open and can be edited.
+
+The extension is not signed. If it does not load, change the loading policy with the gear
+icon in Extension Manager.
+
+To update, choose **Update from file** in the same menu, or use
+[JNR Menu](https://github.com/junaramaro/jnr-menu). After an update, **Rebuild stairs and
+railings** redraws what is already in your model with the new version.
+
+Needs SketchUp 2020 or newer.
+
+## Works together with
+
+- [JNR Align & Distribute](https://github.com/junaramaro/jnr-align-distribute): align stairs,
+  ramps and railings. Railings stay on their stair.
+- JNR Trim & Extend: trim railings, slab edges, the open line of a railing and profile outlines.
+
+Neither is needed.
+
+## Good to know
+
+- When a railing on a stair is extended to a wall, only its rails go on, because there may be no
+  floor there. On a drawn line the posts and balusters go on too.
+- A rail that turns a corner into a slope is level for a few centimetres at the corner, so that
+  both cuts match. A very sharp turn on a very short part can be a few millimetres off.
+- A ramp's slope is set in its type, and the slope sets its length.
+- Tested in SketchUp Pro 2020 and SketchUp 2027 on Windows. Mac is untested so far.
+
+**Help** in the menu opens the full guide, with pictures and every command.
+
+## For developers
+
+```mermaid
+flowchart TD
+  main[main.rb and commands.rb<br/>start, menu, toolbar] --> stair[stair/<br/>stairs, ramps, slab edges]
+  main --> rail[rail/<br/>railings]
+  stair --> shared[shared/<br/>window, types, library, update]
+  rail --> shared
+  stair -- shape of the stair --> rail
+```
+
+`rules.md` in the plugin folder says what the code must keep to, and which names are saved in
+models. Check it with `ruby jnr_stair_railing/check_rules.rb`.
+
+To build the installer, zip `jnr_stair_railing.rb`, `jnr_stair.rb`, `jnr_railing.rb` and the
+`jnr_stair_railing` folder together and rename the file to `.rbz`.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
+
+Not affiliated with Autodesk or Trimble. Revit is a trademark of Autodesk, and SketchUp of
+Trimble.
