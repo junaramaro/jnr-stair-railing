@@ -72,7 +72,7 @@ module JNRStairRailingRules
     need = { 'stair' => %w[stair? spec type_of layout rebalance build leave lowest], 'rail' => %w[railing? spec type_of host lay build ask leave] }
     check 'C2', 'what Align uses of ours is still there', need.flat_map { |d, l| l.reject { |m| side[d] =~ /def #{Regexp.escape(m)}[ (]/ }.map { |m| "#{d} #{m}" } } + (side['stair'].include?('LIMITS =') ? [] : ['LIMITS'])
     slab = %w[world spec shapes set_end build ask free].reject { |m| @code.find { |f, _| f.end_with?('stair/slab_build.rb') }.to_a[1].to_s =~ /def #{m}[ (]/ }
-    rail = { 'store' => %w[spec type_of], 'builder' => %w[lay build pt(p)], 'ends' => %w[ask] }.flat_map { |n, l| l.reject { |m| @code.find { |f, _| f.end_with?("rail/#{n}.rb") }.to_a[1].to_s.include?("def #{m}") }.map { |m| "#{n} #{m}" } }
+    rail = { 'store' => %w[spec type_of], 'builder' => %w[lay build pt(p)], 'ends' => %w[ask], 'reach' => ['with(group, spec, face, where, path)', 'offer(model, g, spec, type)', 'ask(offer)', 'apply(model, g, spec, type, offer = nil)'] }.flat_map { |n, l| l.reject { |m| @code.find { |f, _| f.end_with?("rail/#{n}.rb") }.to_a[1].to_s.include?("def #{m}") }.map { |m| "#{n} #{m}" } }
     check 'C3', 'what Trim & Extend uses of ours is still there', slab.map { |m| "SlabBuild #{m}" } + rail
     check 'F10', 'new groups are made in one place, which checks them', where(/\.add_group\b/) { |f, _| f.end_with?('shared/common.rb') }
     # ---- one of everything ----

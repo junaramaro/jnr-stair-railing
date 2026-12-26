@@ -72,17 +72,18 @@ module JNRRailing
     end
 
     # The same on a picked face.
-    def on_plane(plane, v, size)
+    # way: -1 for a foot, 1 for a top. It goes in a little where the face falls across it.
+    def on_plane(plane, v, size, way = -1)
       o, n = plane
       z = o[2] - (n[0] * (v['p'][0] - o[0]) + n[1] * (v['p'][1] - o[1])) / n[2]
       across = (-n[0] * v['d'][1] + n[1] * v['d'][0]) / n[2]
-      [z - across.abs * size[0] / 2, -(n[0] * v['d'][0] + n[1] * v['d'][1]) / n[2]]
+      [z + way * across.abs * size[0] / 2, -(n[0] * v['d'][0] + n[1] * v['d'][1]) / n[2]]
     end
 
     # A face to stand on, for the record.
-    def record(face, where, group)
+    def record(face, where, group, why = 'nothing can stand on it')
       pl = Ends.local(Ends.plane(face, where), group.transformation)
-      raise 'That face is upright, so nothing can stand on it.' if pl[1][2].abs < 0.2
+      raise "That face is upright, so #{why}." if pl[1][2].abs < 0.2
       back = group.transformation.inverse
       { 'plane' => pl, 'loop' => face.outer_loop.vertices.map { |v| Ends.mm(v.position.transform(where).transform(back))[0, 2] } }
     end
@@ -90,12 +91,18 @@ module JNRRailing
     # The record with the picked face where it is now, or nil when nothing moved.
     def news(model, g, spec)
       face = picked(spec)
-      f, where = face && Ends.found(model, g.parent, face)
+      now = face && moved(model, g, face)
+      now ? spec.merge('ground' => now) : nil
+    end
+
+    # A picked face where it is now, or nil when it did not move.
+    def moved(model, g, face)
+      f, where = Ends.found(model, g.parent, face)
       return nil unless f
       now = record(f, where, g).merge('face' => face['face'], 'fpath' => face['fpath'])
       flat = lambda { |r| (r['plane'].flatten + r['loop'].flatten).map(&:to_f) }
       a, b = flat[face], flat[now]
-      a.length == b.length && a.zip(b).all? { |x, y| (x - y).abs < 0.05 } ? nil : spec.merge('ground' => now)
+      a.length == b.length && a.zip(b).all? { |x, y| (x - y).abs < 0.05 } ? nil : now
     rescue RuntimeError
       nil
     end

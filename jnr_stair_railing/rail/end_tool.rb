@@ -1,9 +1,10 @@
 module JNRRailing
-  # Trims or extends the ends of a railing, cuts or joins its rails, and picks a face for its posts to stand on. What is chosen is kept in
+  # Trims or extends the ends of a railing, cuts or joins its rails, and picks a face for its posts to stand on or its balusters to end at. What is chosen is kept in
   # the railing, so it stays when the stair, the path or the type changes.
   class EndTool
     include Told
-    MODES = { 'trim' => 'Trim or extend', 'split' => 'Split rails', 'join' => 'Join rails', 'stand' => 'Stand on a face' }.freeze
+    MODES = { 'trim' => 'Trim or extend', 'split' => 'Split rails', 'join' => 'Join rails', 'stand' => 'Stand on a face', 'reach' => 'Balusters up to a face' }.freeze
+    FIELD = { 'stand' => 'ground', 'reach' => 'ceil' }.freeze # where a picked face is kept
     CLOSE = 20.0 # a cut this near a corner, in mm, goes to the corner
 
     LONGEST = 100_000.0 # mm, in case a plain number is meant in other units than the model's
@@ -25,10 +26,18 @@ module JNRRailing
       status
     end
 
-    # To stand on a face: the railing that is selected is the one meant, so only the face is left to click.
+    # A mode that takes one face for the whole railing, and not for an end.
+    def whole?() FIELD.key?(@mode) end
+
+    # For a face: the railing that is selected is the one meant, so only the face is left to click.
     def choose
-      g = @mode == 'stand' && Store.selected(Sketchup.active_model)
-      @end = { group: g, plan: plan(g), end: :stand, id: :stand, spot: [] } if g
+      g = whole? && Store.selected(Sketchup.active_model)
+      take({ group: g, plan: plan(g), end: :face, id: :face, spot: [] }) if g
+    end
+
+    def take(h)
+      return @problem = 'This type has no balusters. Choose a layout for them under Type, Balusters.' if @mode == 'reach' && h[:plan][:type]['bal']['mode'] == 'none'
+      @end = h
     end
 
     def refresh
@@ -54,16 +63,17 @@ module JNRRailing
         else @hit ? 'Click to trim or extend this end.' : 'Move over a railing, near the end to change.'
         end
       when 'stand' then @end ? 'Click the face the posts should stand on. They get longer or shorter to reach it.' : @hit ? 'Click to choose this railing.' : 'Move over a railing.'
+      when 'reach' then @end ? 'Click the face the balusters should end at, such as the underside of a beam or ceiling.' : @hit ? 'Click to choose this railing.' : 'Move over a railing.'
       when 'split' then @hit ? 'Click to cut the rails here.' : 'Move over a railing where the rails should be cut.'
       else @hit ? 'Click to join the rails here.' : 'Move over a railing, near the joint to remove.'
       end
     end
 
     def keys_text
-      return 'Backspace = let go of the face   Esc = done' if @end && @mode == 'stand'
+      return 'Backspace = let go of the face   Esc = done' if @end && whole?
       @end ? 'Backspace = remove the trim   Esc = choose another end' : 'Esc = done'
     end
-    def panel_state() state(MODES[@mode], false, !@end.nil?).merge('undo' => @mode == 'stand' ? 'Let go of the face' : 'Remove trim') end
+    def panel_state() state(MODES[@mode], false, !@end.nil?).merge('undo' => whole? ? 'Let go of the face' : 'Remove trim') end
 
     def panel_action(name)
       name == 't_back' ? clear_trim : Sketchup.active_model.select_tool(nil)
@@ -109,7 +119,8 @@ module JNRRailing
       h.merge(end: q, id: q, spot: [ends[q], q == 'a' ? list.first[:za] : list.last[:zb]])
     end
 
-    def look_stand(h, _at, _list, _c) h.merge(end: :stand, id: :stand, spot: []) end
+    def look_stand(h, _at, _list, _c) h.merge(end: :face, id: :face, spot: []) end
+    alias look_reach look_stand
 
     def look_split(h, at, _list, c)
       s = c[:s]
@@ -141,7 +152,8 @@ module JNRRailing
       return nil unless f && path
       open = view.model.active_path || []
       path = path.to_a.select { |e| e.respond_to?(:definition) }.reject { |g| open.include?(g) }
-      e = @mode == 'stand' ? Ground.record(f, @ip.transformation, @end[:group]) : { 'plane' => Ends.local(Ends.plane(f, @ip.transformation), @end[:group].transformation) }
+      raise 'That is the railing itself. Pick a face of something else.' if whole? && path.include?(@end[:group])
+      e = whole? ? Ground.record(f, @ip.transformation, @end[:group], @mode == 'stand' ? 'nothing can stand on it' : 'nothing can end at it') : { 'plane' => Ends.local(Ends.plane(f, @ip.transformation), @end[:group].transformation) }
       open.empty? ? e.merge('face' => f.persistent_id, 'fpath' => path.map(&:persistent_id)) : e
     rescue RuntimeError => x
       @problem = x.message
@@ -169,7 +181,7 @@ module JNRRailing
 
     def with_end(e)
       s = @end[:plan][:spec]
-      return e ? s.merge('ground' => e) : s.reject { |k, _| k == 'ground' } if @mode == 'stand'
+      return e ? s.merge(FIELD[@mode] => e) : s.reject { |k, _| k == FIELD[@mode] } if whole?
       ends = (s['ends'] || {}).reject { |k, _| k == @end[:end] }
       s.merge('ends' => e ? ends.merge(@end[:end] => e) : ends)
     end
@@ -179,6 +191,7 @@ module JNRRailing
       g = @end[:group]
       lay, = Builder.lay(g.model, g, with_end(e), @end[:plan][:type])
       raise 'No post is over or under that face.' if @mode == 'stand' && lay['stood'].to_i.zero?
+      raise 'No baluster is under that face.' if @mode == 'reach' && lay['reached'].to_i.zero?
       lines_of(lay, g.transformation)
     rescue RuntimeError => x
       @problem = x.message
@@ -190,9 +203,10 @@ module JNRRailing
       onMouseMove(0, x, y, view)
       if @end
         e = face_at(view, x, y)
-        return UI.beep unless e && (@mode != 'stand' || preview(e))
-        return save(with_end(e), 'Trim or extend railing') unless @mode == 'stand'
-        view.model.select_tool(nil) if save(with_end(e), 'Stand on a face')
+        return UI.beep unless e && (!whole? || preview(e))
+        return save(with_end(e), 'Trim or extend railing') unless whole?
+        done = @mode == 'reach' ? reach_to(e) : save(with_end(e), 'Stand on a face')
+        view.model.select_tool(nil) if done
         return
       end
       return UI.beep unless @hit
@@ -208,8 +222,19 @@ module JNRRailing
     end
 
     def do_stand
-      @end = @hit
+      take(@hit)
       status
+    end
+    alias do_reach do_stand
+
+    # One height for all of them can be a type. On a slope it belongs to this railing.
+    def reach_to(e)
+      g, spec, type = @end[:group], with_end(e), @end[:plan][:type]
+      offer = Reach.offer(g.model, g, spec, type)
+      return Panel.reached_type(g.model, g, spec, type, offer) if offer && Reach.ask(offer)
+      done = save(spec, 'Balusters up to a face')
+      Panel.say("The balusters end at that face, and follow it when it moves.#{' Their tops are not all at one height above the rail, so this stays with this railing.' unless offer}") if done
+      done
     end
 
     def do_split
@@ -246,7 +271,7 @@ module JNRRailing
 
     def clear_trim
       return UI.beep unless @end
-      save(with_end(nil), @mode == 'stand' ? 'Let go of a face' : 'Remove trim')
+      save(with_end(nil), whole? ? 'Let go of a face' : 'Remove trim')
     end
 
     def trouble(text)

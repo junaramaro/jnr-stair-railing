@@ -3,7 +3,7 @@ require 'sketchup.rb'
 require 'extensions.rb'
 
 module JNRStairRailing
-  VERSION = '2.11.0'.freeze unless const_defined?(:VERSION, false)
+  VERSION = '2.12.0'.freeze unless const_defined?(:VERSION, false)
   unless file_loaded?(__FILE__)
     dir = __dir__.dup
     dir.force_encoding('UTF-8') if dir.respond_to?(:force_encoding)

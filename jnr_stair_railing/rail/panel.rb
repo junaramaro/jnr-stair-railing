@@ -72,7 +72,7 @@ module JNRRailing
         'show_profile' => (n = @show_profile; @show_profile = nil; n), 'inside' => (x = inside(model)) && (PathEdit.editing?(x) ? 'path' : 'hand'), 'tool' => tool_state, 'toast' => take_toast,
         'selected' => g ? (g.name.empty? ? 'Railing' : g.name) : nil, 'on_stair' => src['kind'] == 'stair', 'skip' => (spec['skip'] || []).any? || !src['path'].nil?, 'changed' => !src['path'].nil?,
         'where' => g ? place(model, g, spec) : '', 'lift' => spec['lift'].to_f.round(3), 'aside' => spec['aside'].to_f.round(3), 'trimmed' => !g.nil? && Ends.any?(spec), 'over_a' => ((spec['over'] || {})['a'] || type['ext']).to_f, 'over_b' => ((spec['over'] || {})['b'] || type['ext_end']).to_f,
-        'post_a' => end_post(spec, type, 'a'), 'post_b' => end_post(spec, type, 'b'), 'post_c' => end_post(spec, type, 'c'), 'ground' => spec['ground'] != false, 'picked' => !Ground.picked(spec).nil?,
+        'post_a' => end_post(spec, type, 'a'), 'post_b' => end_post(spec, type, 'b'), 'post_c' => end_post(spec, type, 'c'), 'ground' => spec['ground'] != false, 'picked' => !Ground.picked(spec).nil?, 'reached' => !Reach.picked(spec).nil?, 'unlike' => unlike(model, g),
         'cut_ends' => (spec['ends'] || {}).keys, 'open' => !g.nil? && !src['closed'], 'op' => JNRRailing.tool.is_a?(EndTool) ? JNRRailing.tool.mode : nil, 'counts' => g ? JSON.parse(g.get_attribute(DICT, 'counts') || '{}') : {} }
     end
 
@@ -117,6 +117,7 @@ module JNRRailing
       when 'path' then JNRRailing.start_path
       when 'help' then Native.help
       when 'flip' then flip(model)
+      when 'match' then match(model)
       when 'shift' then shift(model, data['key'].to_s, data['value'])
       when 'ends' then start_ends(model, data.to_s)
       when 'ends_off' then (g = target(model)) && edit(model, g, 'Remove trims and cuts') { |s| Ends.bare(s) }
@@ -160,6 +161,7 @@ module JNRRailing
       return say('Select one railing for this.') if picks(model).length > 1
       return past(model, key[-1], v) if %w[over_a over_b].include?(key)
       return on_surface(model, value ? true : false) if key == 'ground'
+      return let_go_top(model) if key == 'ceil'
       return post_at(model, key[-1], value ? true : false) if %w[post_a post_b post_c].include?(key)
       most = %w[lift aside].include?(key) && Kernel::LIMITS[key]
       return unless most && v && v >= most[0] && v <= most[1]
@@ -173,6 +175,21 @@ module JNRRailing
     def on_surface(model, on)
       g = target(model)
       g && edit(model, g, on ? 'Posts down to the surface' : 'Posts at the line') { |s| on ? s.reject { |k, _| k == 'ground' } : s.merge('ground' => false) }
+    end
+
+    def let_go_top(model)
+      g = target(model)
+      g && edit(model, g, 'Balusters as in the type') { |s| Reach.without(s) }
+    end
+
+    # A type with the balusters as long as they reach now, for this railing.
+    def reached_type(model, g, spec, type, offer)
+      return false unless Ends.ask([g])
+      done = operation(model, 'Balusters up to a face') { Reach.apply(model, g, spec, type, offer) || true }
+      return false unless done
+      @name_next = true unless offer[:known]
+      say("#{offer[:known] ? 'Type' : 'New type'}: #{offer[:name]}. #{named([g])} uses it now. Its Top offset for balusters is #{offer[:type]['bal']['hi'].round} mm.")
+      true
     end
 
     def type_post(type, q) q == 'c' ? Kernel.turns?(type) : type['post'][POSTS[q][0]] end
@@ -221,6 +238,34 @@ module JNRRailing
       end
       say('Railing updated. Ctrl+Z in SketchUp undoes it.') if done
       done
+    end
+
+    # The railing on the other side of the same stair.
+    def mate(model, g)
+      s = Store.spec(g)
+      return nil unless s['source']['kind'] == 'stair' && s['source']['path'].nil?
+      stair = Store.host(model, g, s)
+      stair && Store.railings(model).find { |r| r != g && (x = Store.spec(r))['source']['kind'] == 'stair' && x['source']['path'].nil? && x['source']['side'] != s['source']['side'] && Store.host(model, r, x) == stair }
+    end
+
+    SAME = %w[type lift aside over posts].freeze unless const_defined?(:SAME, false)
+
+    # Its name when it is set another way than this one, or nil.
+    def unlike(model, g)
+      m = g && mate(model, g)
+      return nil unless m
+      a, b = [g, m].map { |r| s = Store.spec(r); SAME.map { |k| v = s[k]; v.nil? || v == 0 || v == {} ? nil : v } }
+      a == b ? nil : (m.name.empty? ? 'the other side' : m.name)
+    end
+
+    # Type, offsets and posts as on the other side. How each is trimmed or cut stays its own.
+    def match(model)
+      g = target(model)
+      m = g && mate(model, g)
+      return say('There is no railing on the other side of this stair.') unless m
+      from = Store.spec(m)
+      done = edit(model, g, 'Match the other side') { |s| s.reject { |k, _| SAME.include?(k) }.merge(from.select { |k, _| SAME.include?(k) }) }
+      say("This railing has the type, offsets and posts of #{m.name.empty? ? 'the other side' : m.name} now.") if done
     end
 
     def flip(model)

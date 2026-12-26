@@ -2,9 +2,11 @@
 
 Every change is checked against this file before it is delivered.
 
-Version checked: 2.11.0, on 26 December 2026.
+Version checked: 2.12.0, on 26 December 2026.
 Checked by the script, the test suites and the live check (section 6), in separate test windows:
 
+- 2.12.0: Balusters up to a face, on one railing or saved as a new type. The railings on both sides of a stair line up, a button gives one the settings of the other, and balusters are no longer crowded beside a landing or post.
+- 2.11.1: rails in one piece draw every bar, not only the first, and a railing without any posts can be made. Found and fixed by the session that makes JNR Trim & Extend.
 - 2.11.0: a railing that ends at a face has its post in front of that face, and its balusters go on to it.
 - 2.10.1: rails that slope away from a corner meet there with the same outline.
 - 2.10.0: works together with JNR Trim & Extend 1.1.0 on railings, open railing lines, drawn lines and profile outlines.
@@ -122,6 +124,9 @@ Think each command through for all of these people, every time.
 | D31 | It works together with JNR Trim & Extend. Trimming a railing changes its setting. The end of an open line that is moved afterwards wins over an older trim there, and the panel says so. Two lines trimmed to a corner are one line, also as a profile, with or without a face. A railing stays on its drawn line when trimming replaces that line by another one. `partner_test.rb` | Tests, Live |
 | D32 | Where a rail turns a corner into a slope, it is level just as long as the cuts need, and bends into the slope after that. So both cuts are the same outline, with and without a corner post. Posts, floors and heights stay. Only a sharp turn on a part too short for the cuts can be some mm off. `slope_corner_test.rb` | Tests, Live |
 | D33 | At a face the post stands in front of it and touches it. A railing on a drawn line that is taken on to a face goes there as a whole, with posts and balusters. On a stair, or by a typed length, only the rails go on, as there may be no floor. `wall_test.rb` | Tests, Live |
+| D34 | Balusters up to a face (`rail/reach.rb`) is Stand on a face for the tops of the balusters. Rails and posts stay. Only what is under the face changes, and it follows that face. Where all tops then lie at one height above the rail, the user is asked whether to save it as a new type with that Top offset. The old type is never changed. `reach_test.rb` | Tests, Live |
+| D35 | The railings on both sides of a stair line up. A landing post stands as far back from the step as the railing is from the edge, which is where a corner post stands. Where one side has no room to slope up to a run, both sides change height in the post (`uneven` in `rail/kernel.rb`). This follows from the stair, not from the other railing. Match the other side copies type, offsets and posts, never trims. `pair_test.rb` | Tests, Live |
+| D36 | A baluster beside a run or a post never nearly touches its neighbour. No opening gets wider than asked for. `pair_test.rb` | Tests |
 | D26 | A path drawn on past the stair is built, and the panel says that there may be no floor under it | Tests |
 | D19 | Where parts of a stair touch and make one flat surface, the line between them is hidden (`seams.rb`). The parts stay separate, whole solids. Lines where the material or the direction changes stay | Tests, Live |
 | D20 | Every riser is one whole face, the last one below a landing too, whatever the slab thickness. Parts leave no slot between them and never overlap | Tests, Live |
@@ -237,7 +242,7 @@ count ramp`, `list` (`p q za zb d skip`), `rails` (`rail pts closed`), `posts` (
 After a change to any of these, run `JNR::AlignDistribute::Tests.run_stairs` in a test copy.
 
 **What Trim & Extend uses of ours.** Version 1.1.0 changes the record and calls: `Store.spec`, `.type_of`, `Builder.lay` (`list`, `rails`),
-`.build(group, spec, type)`, `Builder.pt([x, y, z])` on the railing side, `Ends.ask`, `ends` with `plane`, `face` and `fpath`, and for slab edges
+`.build(group, spec, type)`, `Builder.pt([x, y, z])` on the railing side, `Ends.ask`, `ends` with `plane`, `face` and `fpath`, for balusters `Reach.with`, `.offer`, `.ask`, `.apply` and `reached` of a layout, and for slab edges
 `SlabBuild.world`, `.spec`, `.shapes`, `.set_end`, `.build`, `.ask`, `.free` and `Slab.clean`. It lets the user trim lines inside an open group only while
 `editing` is set on it. (Script: C3) After a change to any of these, run `JNR::TrimExtend::Tests.run` in a test copy. Neither needs the other.
 

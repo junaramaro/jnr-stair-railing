@@ -6,7 +6,7 @@ module JNRRailing
   %w[native library window common update types].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
   Native = JNRStairRailing::Native unless const_defined?(:Native, false)
   PickTool = JNRStairRailing::PickTool unless const_defined?(:PickTool, false)
-  %w[kernel trace profile library store ends ground builder line_link path_edit tools end_tool panel].each { |f| require File.join(ROOT, "#{f}.rb") }
+  %w[kernel trace profile library store ends ground reach builder line_link path_edit tools end_tool panel].each { |f| require File.join(ROOT, "#{f}.rb") }
 
   class << self
     include JNRStairRailing::Common
@@ -292,13 +292,15 @@ module JNRRailing
         s = Store.spec(g)
         n = Ends.news(model, g, s) || s
         n = Ground.news(model, g, n) || n
+        n = Reach.news(model, g, n) || n
         n.equal?(s) ? nil : [g, n]
       end.compact
       return if late.empty?
       loose = lambda { |e| e.reject { |k, _| %w[face fpath].include?(k) } }
       free = lambda do |s|
         s = s.merge('ends' => s['ends'].map { |q, e| [q, loose[e]] }.to_h) if s['ends']
-        Ground.picked(s) ? s.merge('ground' => loose[s['ground']]) : s
+        s = s.merge('ground' => loose[s['ground']]) if Ground.picked(s)
+        Reach.picked(s) ? s.merge('ceil' => loose[s['ceil']]) : s
       end
       go = Ends.ask(late.map(&:first))
       Builder.operation(model, 'Update railing ends', true) do

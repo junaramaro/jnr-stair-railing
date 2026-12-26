@@ -81,7 +81,7 @@ module JNRStairRailing
       menu.add_item(command('Continue an unfinished stair', 'continue', 'Goes on drawing where a stair or ramp stopped.', s) { s.start_continue })
       menu.add_item(command('Match railing type', 'pick', 'Copy one railing type onto other railings.', r) { model.select_tool(r::MatchTool.new) })
       menu.add_item(command('Rebuild stairs and railings', 'rail', 'Makes them all again with this version, for the cleaner lines and joints of newer versions.', r) { r.rebuild_all })
-      { 'trim' => 'Trim or extend rails', 'split' => 'Split rails', 'join' => 'Join rails', 'stand' => 'Stand on a face' }.each { |k, v| menu.add_item(v) { r::Panel.start_ends(model, k) } }
+      { 'trim' => 'Trim or extend rails', 'split' => 'Split rails', 'join' => 'Join rails', 'stand' => 'Stand on a face', 'reach' => 'Balusters up to a face' }.each { |k, v| menu.add_item(v) { r::Panel.start_ends(model, k) } }
       menu.add_separator
       menu.add_item(panel)
       menu.add_item(command('Profiles', 'profile', 'Make your own nosing, rail, post and slab edge shapes from drawn faces.', s) { Window.profiles })

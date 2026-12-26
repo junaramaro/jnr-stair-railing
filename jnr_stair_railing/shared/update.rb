@@ -87,7 +87,9 @@ module JNRStairRailing
         raise 'It is damaged. Download it again.' unless data[pos, 4] == "PK\x01\x02".b && data.bytesize >= pos + 46
         way, sum, packed, full, n, extra, note = data[pos + 10, 2].unpack('v') + data[pos + 16, 12].unpack('VVV') + data[pos + 28, 6].unpack('vvv')
         start = data[pos + 42, 4].unpack('V')[0]
-        name = data[pos + 46, n].to_s.force_encoding('UTF-8').tr('\\', '/')
+        name = data[pos + 46, n].to_s.force_encoding('UTF-8')
+        raise 'It is damaged. Download it again.' unless name.valid_encoding?
+        name = name.tr('\\', '/')
         pos += 46 + n + extra + note
         whole += full
         raise 'It is too large to be this extension.' if whole > MOST

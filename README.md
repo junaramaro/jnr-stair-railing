@@ -94,11 +94,17 @@ To change where a railing goes, double-click it and draw:
 
 - Posts and balusters are cut to the surface they meet, and posts stand on one step or landing.
 - Rails are mitred at corners, also where they turn into a slope.
+- The railings on both sides of a stair line up, and **Match** gives one the settings of the other.
 - The first, last and corner posts can be switched on and off for one railing.
 - Rails can be trimmed, extended, split and joined. **Stand on a face** takes the posts to any
   face you pick.
 
 ![A lower rail and a handrail that turn a corner into a slope, with matching cuts](docs/images/sloping-corner.png)
+
+**Balusters up to a face** takes them to the underside of a beam or a sloping ceiling. When they all
+end at one height, you can save that as a new railing type:
+
+![Balusters that go up past the top rail to a level beam, and to a sloping one](docs/images/balusters-to-face.png)
 
 End a railing on a wall and it follows that wall when it moves:
 
@@ -110,7 +116,7 @@ End a railing on a wall and it follows that wall when it moves:
 
 ## Install
 
-1. Download `dist/jnr_stair_railing_2.11.0.rbz`.
+1. Download `dist/jnr_stair_railing_2.12.0.rbz`.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > JNR Stair and Railing**.
 
@@ -129,7 +135,8 @@ Needs SketchUp 2020 or newer.
 
 - [JNR Align & Distribute](https://github.com/junaramaro/jnr-align-distribute): align stairs,
   ramps and railings. Railings stay on their stair.
-- JNR Trim & Extend: trim railings, slab edges, the open line of a railing and profile outlines.
+- JNR Trim & Extend: trim railings, slab edges, the open line of a railing
+  and profile outlines. From version 1.2 it also takes balusters up to the underside of something.
 
 Neither is needed.
 

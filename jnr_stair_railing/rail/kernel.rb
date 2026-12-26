@@ -121,7 +121,7 @@ module JNRRailing
         ramp = host['form'] == 'ramp'
         full = q['left'] ? len(sub(q['left'][1][0, 2], q['left'][0][0, 2])) : (n - 1) * g
         b = add(a, d, (n - 1) * g)
-        segs << { 'a' => a + [z0 + r], 'b' => b + [z1], 'k' => 'run', 'g' => g, 'r' => r, 'z0' => z0, 'n' => n } if n > 1 && !ramp
+        segs << { 'a' => a + [z0 + r], 'b' => b + [z1], 'k' => 'run', 'g' => g, 'r' => r, 'z0' => z0, 'n' => n, 'no' => i } if n > 1 && !ramp
         segs << { 'a' => a + [z0], 'b' => add(a, d, full) + [z1], 'k' => 'ramp', 'z0' => z0 } if ramp
         e = add(st, d, full)
         if !ramp && full > (n - 1) * g + 1
@@ -246,14 +246,39 @@ module JNRRailing
       out
     end
 
+    # Runs after a landing where the railing can slope up to the run on one side of the stair, but has no room for
+    # it on the other, as on the inside of a corner. There both sides change height in the post, so that they match.
+    # off: how far the railing is in from the edge.
+    def uneven(host, off)
+      return [] if host['sides'] || host['form'] == 'ramp'
+      room = { 'left' => -1, 'right' => 1 }.map do |side, sign|
+        list = pieces(stair_path(host, side), off * sign, false)
+        list.each_cons(2).select { |_, n| n[:k] == :run && n[:s]['no'].to_i > 0 }.map { |c, n| [n[:s]['no'], c[:k] == :flat && dot(c[:d], n[:d]) > 0.999 && c[:len] >= n[:s]['g'] * 0.6] }.to_h
+      end
+      (room[0].keys & room[1].keys).select { |i| room[0][i] != room[1][i] }
+    end
+
+    # Whether a post on the landing covers the place where the rails change height.
+    def covered?(type, sizes, seg, off)
+      post = type['post']
+      return false if post['shape'].empty? || !post['slopes'] || post['stand'] != 'land'
+      w, l = sizes[post['shape']] || [0.0, 0.0]
+      wide = type['rails'].all? { |r| r['off'].abs < 1 || r['off'].abs + (sizes[r['shape']] || [40.0])[0] / 2 <= w / 2 + 1 }
+      back = [off.abs, l / 2].max
+      tall = type['rails'].map { |r| (sizes[r['shape']] || [0, 40.0])[1] }.max || 0.0
+      wide && back <= [w * 1.6, 120.0].max && seg['r'] * (1 - back / seg['g']) > tall + 6
+    end
+
     # Where the next run starts one riser up, slopes the last part of the landing
     # so the rail stays in one piece. Without room for that, a short upright joins them.
     # cut: the size of the largest rail when its cuts show, to keep the corner before it level.
-    def ease(list, how, cut = nil)
+    # firm: runs that the rails go up to in a post.
+    def ease(list, how, cut = nil, firm = [])
       return list unless how == 'auto'
       list.each_with_index.flat_map do |c, i|
         n = list[i + 1]
         jump = n ? n[:za] - c[:zb] : 0
+        next [c] if n && n[:k] == :run && firm.include?(n[:s]['no'])
         next [c] unless n && jump > 1 && c[:k] == :flat && (n[:k] == :run || (n[:k] == :step && n[:s]['du'] > 0.5)) && dot(c[:d], n[:d]) > 0.999 && !n[:skip] && !c[:skip]
         g = n[:s]['g'] / (n[:s]['du'] || 1)
         lead = cut && i > 0 && !list[i - 1][:skip] ? corner_room(list[i - 1], c, (n[:za] - c[:zb]) / g, *cut) : 0.0
@@ -403,11 +428,13 @@ module JNRRailing
       list.each { |c| c[:skip] = true if skip.include?(c[:seg]) || c[:s]['skip'] }
       # Without posts at the corners the cuts in the rails show, so they get a short level part there.
       cut = type['post']['corners'] && !type['post']['shape'].empty? || closed ? nil : rail_size(type, sizes)
-      list = ease_down(ease(list, type['join'], cut), type['join'], cut)
+      inset = (type['offset'] + more['aside'].to_f).abs
+      firm = (more['firm'] || []).select { |i| (c = list.find { |x| x[:k] == :run && x[:s]['no'] == i }) && covered?(type, sizes, c[:s], inset) }
+      list = ease_down(ease(list, type['join'], cut, firm), type['join'], cut)
       list = level_corners(list, *cut) if cut
       closed &&= list.none? { |c| c[:skip] }
       chains = chain(list, closed)
-      out = { 'rails' => [], 'drops' => [], 'posts' => [], 'bars' => [], 'panels' => [], 'gap' => 0.0, 'length' => 0.0, 'list' => list, 'tight' => 0 }
+      out = { 'back' => inset, 'rails' => [], 'drops' => [], 'posts' => [], 'bars' => [], 'panels' => [], 'gap' => 0.0, 'length' => 0.0, 'list' => list, 'tight' => 0 }
       raise 'Every part of this railing has been removed. Restore at least one.' if chains.empty?
       # Posts first, as rails can end in them.
       free = clear_of_stair?(segs, type, sizes, more)
@@ -890,7 +917,7 @@ module JNRRailing
       end
       ch = meet(out, ch, kept, type, sizes, top + (post['up'].abs < 0.01 ? -half : post['up'])) if ps > 0
       ch = level_turns(ch, closed, type, sizes)
-      crown_posts(out, ch, kept, type, sizes, top - half, closed ? [0.0, 0.0] : past) if ps > 0 && tr && post['up'].abs < 0.01
+      crown_posts(out, ch, kept, type, sizes, top - half, closed ? [0.0, 0.0] : past) if ps > 0 && kept.any? && tr && post['up'].abs < 0.01
       # A post right at the end of the line: a rail on top of it has to cover all of it.
       unless closed || kept.empty? || ps.zero?
         far = (sizes[post['shape']] || [0, 0.0])[1] / 2
@@ -1012,7 +1039,10 @@ module JNRRailing
       choose = lambda { |y| type['post']['stand'] == 'step' ? level[y] : %i[flat ramp].include?(find[y][:k]) ? -1e9 : -level[y] }
       list = kept.map do |q|
         better = q[1] == 2 ? choose : nil
-        x = q[1] == 4 ? q[0] : clear(ch, brim, q[0], room, better) || clear(ch, brim, q[0], half, better) || q[0]
+        # As far back from a step as the railing is from the edge. That is where the post on the other side stands, if
+        # that is on a corner.
+        far = better && type['post']['stand'] == 'land' && out['back'].to_f.between?(room, [w * 1.6, 120.0].max) ? out['back'] : room
+        x = q[1] == 4 ? q[0] : far > room && clear(ch, brim, q[0], far, better) || clear(ch, brim, q[0], room, better) || clear(ch, brim, q[0], half, better) || q[0]
         # Too close to a corner it would stick out past the bend, so it goes on the corner.
         x = bends.find { |e| (e - x).abs < half - 0.01 } || x
         tight = brim.any? { |e| (e - x).abs < half - 0.01 }
@@ -1100,9 +1130,26 @@ module JNRRailing
         s = c[:s]
         (0..s['n'] - 2).each { |k| b['count'].times { |j| u = (k + (j + 0.5) / b['count']) * s['g'] - c[:u]; xs << c[:s0] + u if u > 0 && u < c[:len] } }
       end
+      treads = xs.sort
       stops.each_cons(2) do |x0, x1|
         c = find[(x0 + x1) / 2]
         next if x1 - x0 < 1 || (b['mode'] == 'tread' && c[:k] == :run)
+        # Beside a run it goes on to the first baluster on a tread. One more at the edge of the run would crowd it.
+        free = [x0, x1].map { |x| posts.none? { |q| (q[0] - x).abs < 1 } }
+        lo = free[0] && treads.reverse.find { |x| x < x0 + 1 }
+        hi = free[1] && treads.find { |x| x > x1 - 1 }
+        lo, hi = [lo, hi].zip([x0, x1]).map { |x, e| x if x && (e - x).abs <= b['space'] * 2 && stops.none? { |t| t > [x, e].min + 1 && t < [x, e].max - 1 } }
+        if lo || hi
+          x0, x1 = lo || x0, hi || x1
+          # What counts is the opening, and a post is wider than a baluster.
+          slim = free.map { |f| f ? 0.0 : [(ps - bw) / 2, 0.0].max }
+          n = [((x1 - x0 - slim.inject(:+)) / b['space'] - 1e-6).ceil, 1].max
+          step = (x1 - x0 - slim.inject(:+)) / n
+          (1...n).each { |j| xs << x0 + slim[0] + step * j }
+          xs << x0 if free[0] && !lo
+          xs << x1 if free[1] && !hi
+          next
+        end
         # Spaced from where the end balusters really go, so no gap is wider than asked for.
         x0, x1 = [x0, x1].map { |x| posts.any? { |q| (q[0] - x).abs < 1 } ? x : settle(ch, x, bw / 2) }
         next if x1 - x0 < 1
@@ -1125,6 +1172,16 @@ module JNRRailing
       end
       xs = xs.sort.each_with_object([]) { |x, o| o << x if o.empty? || x - o[-1] > bw * 0.8 }
       xs = xs.reject { |x| posts.any? { |q| (q[0] - x).abs < (ps + bw) / 2 } }
+      # One that would nearly touch a post stands in the middle between that post and what comes next.
+      xs.each_with_index do |x, i|
+        q = posts.find { |v| (v[0] - x).abs < (ps + bw) / 2 + 18 }
+        nxt = q && (q[0] < x ? [xs[i + 1], posts.map(&:first).find { |v| v > x }].compact.min : [i.zero? ? nil : xs[i - 1], posts.map(&:first).reverse.find { |v| v < x }].compact.max)
+        next unless nxt
+        y = (q[0] + nxt) / 2
+        next if (nxt - q[0]).abs < ps + bw * 2 || (low.nil? && clear(ch, brim, y, bw / 2) != y)
+        # Not over a bend in the rails, where it could not be cut to fit.
+        xs[i] = y if ch.none? { |c| [c[:s0], c[:s0] + c[:len]].any? { |e| (e - y).abs < bw } }
+      end
       # The widest opening there really is, between everything that ended up standing here.
       all = xs.each_with_index.map { |x, i| [x, long[b['parts'][i % b['parts'].length]] / 2] }
       all += posts.map { |q| [q[0], (sizes[type['post']['shape']] || [0, ps])[1] / 2] }

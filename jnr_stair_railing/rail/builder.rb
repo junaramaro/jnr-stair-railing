@@ -33,8 +33,10 @@ module JNRRailing
       segs, closed, sign, stair, host = path(model, group, spec)
       segs = Trace.drape(host, segs, (type['offset'] + spec['aside'].to_f) * sign) if spec['source']['path']
       sizes = Store.sizes(model, type)
-      out = Kernel.layout(segs, closed, sign, type, sizes, spec['skip'] || [], Ends.more(spec))
-      [Ground.fit(model, group, spec, type, out, sizes, host), stair, host, sign]
+      more = Ends.more(spec)
+      more['firm'] = Kernel.uneven(host, type['offset'] + spec['aside'].to_f) if host && !spec['source']['path']
+      out = Kernel.layout(segs, closed, sign, type, sizes, spec['skip'] || [], more)
+      [Reach.fit(spec, type, Ground.fit(model, group, spec, type, out, sizes, host), sizes), stair, host, sign]
     end
 
     # Rebuilds many railings. Copies that share one definition, on identical stairs,
@@ -54,7 +56,7 @@ module JNRRailing
 
     # Railings that are the same in this can be the same component. One that stands on the surface below it is
     # like no other, as that surface can differ.
-    def likeness(g, s, t) [path(g.model, g, s)[0..2], s['skip'] || [], Ends.more(s), t, Ground.on?(s, t) || Ground.picked(s) ? g.persistent_id : nil] end
+    def likeness(g, s, t) [path(g.model, g, s)[0..2], s['skip'] || [], Ends.more(s), t, Ground.on?(s, t) || Ground.picked(s) || Reach.picked(s) ? g.persistent_id : nil] end
 
     # Identical railings on identical stairs share one definition from here on.
     def link_twins(list)
@@ -234,7 +236,9 @@ module JNRRailing
           end
         end
       end
-      ents.fill_from_mesh(mesh, true, Geom::PolygonMesh::SOFTEN_BASED_ON_INDEX | Geom::PolygonMesh::SMOOTH_SOFT_EDGES)
+      look = Geom::PolygonMesh::SOFTEN_BASED_ON_INDEX | Geom::PolygonMesh::SMOOTH_SOFT_EDGES
+      # fill_from_mesh only draws in an empty group, and rails in one piece share theirs.
+      ents.length.zero? ? ents.fill_from_mesh(mesh, true, look) : ents.add_faces_from_mesh(mesh, look)
       return if line['closed']
       [[rings[0], raw[1][0], raw[0][0]], [rings[-1], raw[-2][0], raw[-1][0]]].each do |r, from, to|
         f = ents.add_face(r)
