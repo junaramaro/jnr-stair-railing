@@ -30,9 +30,12 @@ module JNRStair
       return 1.0 unless ground?(type) && lay['shape'].nil?
       room = [lay['width']]
       room << lay['depth'] if lay['landings'].any?
-      body = lay['runs'].select { |q| q['len'] > 0.01 }
+      runs = lay['runs'].reject { |q| q['end'] }
+      body = runs.select { |q| q['len'] > 0.01 }
       room << lay['runs'].first['len'] if type['ge_bottom'] && lay['runs'].first && lay['runs'].first['len'] > 0.01
-      room << lay['runs'].last['len'] if type['ge_top'] && body.include?(lay['runs'].last)
+      room << runs.last['len'] if type['ge_top'] && body.include?(runs.last)
+      # The last step can be shorter than a landing.
+      lay['landings'].each { |l| room << l['depth'] / SHARE * 0.9 if l['last'] && (type['ge_left'] || type['ge_right']) }
       [room.min * SHARE / section(type, shape).map(&:first).max, 1.0].min
     end
 
@@ -119,7 +122,7 @@ module JNRStair
       q = lay['runs'][i]
       return [] if q['len'] < 0.01 || q['over']
       first = i.zero?
-      last = i == lay['runs'].length - 1
+      last = i == lay['runs'].count { |r| !r['end'] } - 1
       line = underside(Kernel.profile(lay, i, type), first && !lay['ramp'] ? type['nosing'] : 0.0)
       return [] if line.length < 2
       a = sec.select { |_, y| y < 1.0 }.map(&:first).max # where the edge meets the slab

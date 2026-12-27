@@ -3,10 +3,10 @@ require 'json'
 
 module JNRRailing
   ROOT = File.dirname(__FILE__).dup.force_encoding('UTF-8').freeze unless const_defined?(:ROOT, false)
-  %w[native library window common update types].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
+  %w[native library window common focus update types].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
   Native = JNRStairRailing::Native unless const_defined?(:Native, false)
   PickTool = JNRStairRailing::PickTool unless const_defined?(:PickTool, false)
-  %w[kernel trace profile library store ends ground reach builder line_link path_edit tools end_tool panel].each { |f| require File.join(ROOT, "#{f}.rb") }
+  %w[kernel trace profile library store ends top_end ground reach builder line_link path_edit tools end_tool panel].each { |f| require File.join(ROOT, "#{f}.rb") }
 
   class << self
     include JNRStairRailing::Common
@@ -392,6 +392,9 @@ module JNRRailing
       list = model.selection.to_a
       if (model.active_path || []).any? { |x| PathEdit.editing?(x) }
         m.add_item('Done, build the railing along this line') { Panel.leave(model) }
+        now = JNRStairRailing::Focus.state(model)
+        m.add_item(now['alone'] ? 'Show everything else' : 'Hide everything else') { Panel.act('alone', nil); Panel.refresh }
+        m.add_item(now['above'] ? 'Back to the view before' : 'View from above') { Panel.act('above', nil); Panel.refresh }
       elsif (g = Store.selected(model))
         m.add_item('Edit railing path') { start_path }
         m.add_item(Store.spec(g)['source']['kind'] == 'stair' ? 'Switch to the other side' : 'Flip to the other side of the line') { Panel.act('flip', nil) }

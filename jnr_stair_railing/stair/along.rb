@@ -47,7 +47,7 @@ module JNRStair
           more << { 'n' => k, 'turn' => 0.0 }
           left -= k
         end
-        ends = last[:at] + long(last[:n], g, ramp) + more.map { |x| depth + long(x['n'], g, ramp) }.inject(0.0, :+) + (type['top_tread'] && !ramp ? g : 0)
+        ends = last[:at] + long(last[:n], g, ramp) + more.map { |x| depth + long(x['n'], g, ramp) }.inject(0.0, :+) + ((tail = K.tail(base, type)) ? tail['len'] : 0)
         notes << "The line is too short: the #{Plan.word(type)} goes on #{size(ends - legs[last[:leg]][:len])} past its end."
       else
         rest = legs.last[:len] - (last[:leg] == legs.length - 1 ? last[:at] + long(last[:n], g, ramp) : 0) + (last[:leg] + 1...legs.length - 1).map { |i| legs[i][:len] }.inject(0.0, :+)
@@ -127,7 +127,7 @@ module JNRStair
         while left > 0
           most = ((x[:len] - at) / g + 1e-4).floor
           n = [most + (ramp ? 0 : 1), K.longest(type, r, count), left].min
-          n -= 1 if n == left && n > most && type['top_tread'] && !ramp # its last tread needs room too
+          n -= 1 if n == left && n > most && K.last?(base, type) # its last step needs room too
           break if n < 1 || (n == 1 && !ramp && at > 0)
           out << { leg: i, at: at, n: n }
           left -= n

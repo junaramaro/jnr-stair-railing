@@ -140,6 +140,7 @@ module JNRStair
     end
 
     def finish(model, g)
+      JNRStairRailing::Focus.done(model)
       spec = Store.spec(g)
       type = Store.type_of(model, g, spec)
       faces = drawn(g)

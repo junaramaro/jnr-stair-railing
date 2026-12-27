@@ -35,6 +35,9 @@ module JNRStair
       put = lambda { |a, z| Builder.pt(a[0], a[1], z).transform(tr) }
       loop_lines = lambda { |p| p.each_with_index { |a, i| lines << p[i - 1] << a } }
       return shape(lay, tr) if lay['shape']
+      n = lay['runs'].length
+      lay = Kernel.whole(lay)
+      range = range.first..range.max + 1 if lay['runs'].length > n && range.max == n - 1
       range.each do |i|
         q = lay['runs'][i]
         next unless q
@@ -66,7 +69,7 @@ module JNRStair
           lines << put[a[0], z + r] << put[a[1], z + r]
           c = Builder.side(q, k * g, 0, w)
           labels << [put[c, z + r], (q['first'] + k + 1).to_s] if k.zero? || k == q['n'] - 1
-          next if k == q['n'] - 1 && !q['top_tread']
+          next if k == q['n'] - 1
           b = [1, -1].map { |s| Builder.side(q, (k + 1) * g, s, w) }
           fan[put[a[0], z + r], put[a[1], z + r], put[b[1], z + r], put[b[0], z + r]]
           next unless prof

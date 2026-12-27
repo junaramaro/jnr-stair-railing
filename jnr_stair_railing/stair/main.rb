@@ -3,10 +3,10 @@ require 'json'
 
 module JNRStair
   ROOT = File.dirname(__FILE__).dup.force_encoding('UTF-8').freeze unless const_defined?(:ROOT, false)
-  %w[native library window common update types].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
+  %w[native library window common focus update types].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
   Native = JNRStairRailing::Native unless const_defined?(:Native, false)
   PickTool = JNRStairRailing::PickTool unless const_defined?(:PickTool, false)
-  %w[kernel shape plan along edges slab codes profile library store seams assembled build_up builder slab_build shape_build preview tools line_up edit_tool from_tool slab_tool piece_tool open_edit panel].each { |f| require File.join(ROOT, "#{f}.rb") }
+  %w[kernel shape plan along edges slab codes profile library store seams assembled build_up builder slab_build shape_build preview tools line_up edit_tool from_tool last_step slab_tool piece_tool open_edit panel].each { |f| require File.join(ROOT, "#{f}.rb") }
 
   class << self
     include JNRStairRailing::Common
@@ -182,6 +182,7 @@ module JNRStair
         next if @undone # after an undo, change nothing
         begin
           if model.valid?
+            in_sight(model)
             next if OpenEdit.watch(model) == true
             OpenEdit.scaled(model)
             renumber(model)
@@ -193,10 +194,20 @@ module JNRStair
       end
     end
 
+    # Nothing stays hidden, and the view does not stay from above, once nobody is changing anything. An undo can
+    # bring back a moment when the rest was hidden.
+    def in_sight(model)
+      JNRStairRailing::Focus.done(model) if model.active_path.nil? && !tool.is_a?(EditTool) && JNRStairRailing::Focus.pending?(model)
+    end
+
     # An undo can end inside a group that only opened to start a tool. Then it goes one further.
     def after_undo(model, redo_ = false)
       undone
-      UI.start_timer(0.02, false) { OpenEdit.skip_step(model, redo_) if model.valid? }
+      UI.start_timer(0.02, false) do
+        next unless model.valid?
+        OpenEdit.skip_step(model, redo_)
+        in_sight(model)
+      end
       Panel.refresh
     end
 
@@ -214,6 +225,9 @@ module JNRStair
       e = SlabBuild.selected(model)
       if (model.active_path || []).any? { |x| OpenEdit.editing?(x) } && list.none? { |x| x.is_a?(Sketchup::Group) }
         m.add_item('Done, build it from these faces') { model.close_active }
+        now = JNRStairRailing::Focus.state(model)
+        m.add_item(now['alone'] ? 'Show everything else' : 'Hide everything else') { Panel.act('alone', nil); Panel.refresh }
+        m.add_item(now['above'] ? 'Back to the view before' : 'View from above') { Panel.act('above', nil); Panel.refresh }
       elsif e
         m.add_item('Add or remove edges') { start_slab }
         sub = m.add_submenu('Slab edge pieces')

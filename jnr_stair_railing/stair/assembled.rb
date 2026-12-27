@@ -52,7 +52,7 @@ module JNRStair
       s = sizes(lay, type, prof)
       out = { plates: [], solids: [], pieces: [] }
       steps(out, lay, type, s)
-      lay['landings'].each_index { |i| out[:plates] << ["Landing #{i + 1}", outline(lay, s, i, true), lay['landings'][i]['z'], s[:lt], type['land_kind'] == 'slab' ? 'mat_struct' : 'mat_tread'] }
+      lay['landings'].each_index { |i| out[:plates] << [lay['landings'][i]['last'] ? 'Last step' : "Landing #{i + 1}", outline(lay, s, i, true), lay['landings'][i]['z'], s[:lt], type['land_kind'] == 'slab' ? 'mat_struct' : 'mat_tread'] }
       [['Left', 1, s[:left]], ['Right', -1, s[:right]]].each do |name, side, kind|
         next if kind == 'none'
         legs(side_items(lay, s, side, kind)).each_with_index { |l, i| support(out, lay, type, s, "#{name} #{kind} #{i + 1}", l, kind) }
@@ -88,7 +88,7 @@ module JNRStair
       lay['runs'].each_with_index do |q, i|
         n = q['n']
         up = lay['landings'][i]
-        treads = q['top_tread'] ? n : n - 1
+        treads = n - 1
         treads.times do |j|
           stop = (j + 1) * s[:g] + s[:back]
           stop = q['len'] if j == treads - 1 && (up.nil? || s[:lt] > s[:r] - 0.5)
@@ -320,7 +320,7 @@ module JNRStair
       lines.select { |l| l[:run] }.each do |l|
         q = lay['runs'][l[:run]]
         up = lay['landings'][l[:run]]
-        treads = q['top_tread'] ? q['n'] : q['n'] - 1
+        treads = q['n'] - 1
         top_line = lambda { |u| l[:z] + (u - l[:u0]) * l[:k] }
         q['n'].times do |j|
           next if j >= treads && up.nil?

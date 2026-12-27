@@ -1,10 +1,14 @@
 module JNRRailing
   # Changing where a railing goes, the way SketchUp users expect. Double-click it: the railing makes
   # room for its line. Draw, move and erase lines with SketchUp's own tools, and click outside:
-  # the railing is built along what is there now. On a stair the line is read in plan and laid
-  # over the steps again, so it needs no care for heights.
+  # the railing is built along what is there now. On a stair or ramp the line lies flat, at the height
+  # of the upper floor, over a dashed drawing of the stair, as in Revit. Only its place in plan counts:
+  # the heights always come from the steps, landings and floors under it. What was not moved keeps its place
+  # on the stair exactly. A path that passes over itself, as on a stair of several storeys, can not lie
+  # flat, so it keeps its heights.
   module PathEdit
     KEY = 'editing'.freeze
+    FLAT = 'flat'.freeze # beside KEY: the height of a flat line
 
     module_function
 
@@ -45,7 +49,7 @@ module JNRRailing
         off = lambda { |i| skip.include?(i) }
       else
         host = host_of(model, g, spec)
-        path = marks(host, src, skip)
+        path = marks(host, src, skip, TopEnd.more(host, spec))
         pts = path.map { |a| p, pos = Trace.place(host, a); p + [height(host, p, pos)] }
         off = lambda { |i| path[i]['x'] }
       end
@@ -61,11 +65,56 @@ module JNRRailing
       stair ? JSON.parse(stair.get_attribute(STAIR, 'host')) : spec['source']['copy']
     end
 
-    def marks(host, src, skip)
+    # The same line as it is drawn to be changed, and the height it lies at, or nil when it is not flat.
+    def sketch(model, g, spec)
+      list = lines(model, g, spec)
+      return [list, nil] if spec['source']['kind'] == 'path'
+      flat = list.map { |l| l.map { |p| p[0, 2] }.each_with_object([]) { |p, o| o << p if o.empty? || Kernel.len(Kernel.sub(p, o[-1])) > 0.5 } }.select { |l| l.length > 1 }
+      return [list, nil] if over_itself?(flat)
+      z = level(host_of(model, g, spec))
+      [flat.map { |l| l.map { |p| p + [z] } }, z]
+    end
+
+    # The height of the upper floor, over the whole stair.
+    def level(host) Trace.parts(host).flat_map { |q| [q['z']].concat(q['step'] ? q['step']['z'] : []).concat(q['k'] && q['u'] ? [q['z'] + q['k'] * q['u'][1]] : []) }.compact.map(&:to_f).max.round(3) end
+
+    # True when two parts of a line touch or cross in plan that do not follow each other.
+    def over_itself?(list)
+      legs = list.each_with_index.flat_map { |l, k| l.each_cons(2).map { |a, b| [a, b, k] } }.reject { |a, b, _| Kernel.len(Kernel.sub(b, a)) < 1 }
+      legs.each_index.any? do |i|
+        (i + 1...legs.length).any? do |j|
+          (a, b, k), (c, d, n) = legs[i], legs[j]
+          next Kernel.dot(Kernel.unit(Kernel.sub(b, a)), Kernel.unit(Kernel.sub(d, c))) < -0.9999 if j == i + 1 && k == n
+          near?(a, b, c, d)
+        end
+      end
+    end
+
+    def near?(a, b, c, d)
+      return true if [[a, c, d], [b, c, d], [c, a, b], [d, a, b]].any? { |p, *e| Trace.beside(p, e) < 1 }
+      side = lambda { |p, q, x| Kernel.cross2(Kernel.sub(q, p), Kernel.sub(x, p)) }
+      side[a, b, c] * side[a, b, d] < 0 && side[c, d, a] * side[c, d, b] < 0
+    end
+
+    # The stair seen from above, as pairs of points: the front of every step and the edges.
+    def outline(host, z)
+      Trace.parts(host).reject { |q| q['u'] && q['u'].any? { |v| v.abs > 1e5 } }.flat_map do |q|
+        if q['poly'] then q['poly'].each_with_index.map { |b, i| [q['poly'][i - 1], b] }
+        else
+          a, b = q['u']
+          w = q['w']
+          at = lambda { |u, v| Trace.spot(q['o'], q['d'], u, v) }
+          n = q['kind'] == 'run' ? (0..((b - a) / q['g'] + 0.01).floor).map { |i| a + i * q['g'] } : []
+          [w, -w].map { |v| [at[a, v], at[b, v]] } + (n + [a, b]).uniq { |u| u.round }.map { |u| [at[u, w], at[u, -w]] }
+        end
+      end.map { |a, b| [a[0, 2] + [z], b[0, 2] + [z]] }.uniq
+    end
+
+    def marks(host, src, skip, more = 0.0)
       on = lambda { |list| list.select { |a| Trace.place(host, a) } }
       path = src['path'] ? on[src['path']] : []
       # When the runs it stood on are gone, the whole side of the stair is there to start from.
-      path.length > 1 ? path : on[Trace.nodes(host, src['side'], src['path'] ? [] : skip)]
+      path.length > 1 ? path : on[Trace.nodes(host, src['side'], src['path'] ? [] : skip, more)]
     end
 
     def height(host, p, pos)
@@ -89,29 +138,45 @@ module JNRRailing
         model.active_path = (model.active_path || []) + [g]
       end
       spec = Store.spec(g)
-      list = lines(model, g, spec)
+      list, z = sketch(model, g, spec)
       t = model.edit_transform # inside an open group everything is in the axes of the model
       done = Builder.operation(model, 'Edit railing path', true) do
         g.entities.to_a.each { |e| e.hidden = true }
         list.each { |l| g.entities.add_edges(l.map { |p| Builder.pt(p).transform(t) }) }
         g.set_attribute(DICT, KEY, JSON.generate(sorted(list)))
+        z ? g.set_attribute(DICT, FLAT, z) : g.delete_attribute(DICT, FLAT)
+        guide(g, host_of(model, g, spec), z, t) if z
         true
       end
       return @hand = g.persistent_id unless done # never tried again and again
-      Native.teach('path', "This is the line of #{g.name}. Change it with Line, Move and Eraser: erase a part to leave a gap. Click outside when you are done, and the railing is built along it.")
+      flat = z ? ' It lies flat, over a dashed drawing of the stair. Heights come from the stair by themselves.' : spec['source']['kind'] == 'stair' ? ' The path passes over itself, so it is shown at its real heights.' : ''
+      Native.teach(z ? 'path_flat' : 'path', "This is the line of #{g.name}.#{flat} Change it with Line, Move and Eraser: erase a part to leave a gap. Click outside when you are done, and the railing is built along it.")
+    end
+
+    # Dashed guides to snap to, right beside the line. They never count as part of it, and moving or erasing
+    # them does no harm.
+    def guide(g, host, z, t)
+      outline(host, z).each do |a, b|
+        next if Kernel.len(Kernel.sub(b, a)) < 1
+        c = g.entities.add_cline(*[a, b].map { |p| Builder.pt(p).transform(t) })
+        c.stipple = '-' if c.respond_to?(:stipple=)
+      end
     end
 
     def sorted(list) list.flat_map { |l| l.each_cons(2).map { |a, b| [a, b].map { |p| p.map { |v| v.to_f.round(1) } }.sort } }.sort end
 
     def restore(g)
-      loose = g.entities.grep(Sketchup::Face) + g.entities.grep(Sketchup::Edge)
+      loose = [Sketchup::Face, Sketchup::Edge, Sketchup::ConstructionLine].flat_map { |c| g.entities.grep(c) }
       g.entities.erase_entities(loose) unless loose.empty?
       g.entities.to_a.each { |e| e.hidden = false if e.hidden? }
       g.delete_attribute(DICT, KEY)
+      g.delete_attribute(DICT, FLAT)
     end
 
     def finish(model, g)
+      JNRStairRailing::Focus.done(model)
       spec = Store.spec(g)
+      z = g.get_attribute(DICT, FLAT)
       edges = g.entities.grep(Sketchup::Edge)
       found = nil
       why = begin
@@ -119,6 +184,7 @@ module JNRRailing
         edges.any? { |e| [e.start, e.end].any? { |v| v.edges.length > 2 } } ? 'lines cross or branch somewhere, and a railing follows one line.' : nil
       end
       list = found.map { |l| p = l[:pts].map { |q| LineLink.mm(q) }; { pts: p, closed: l[:closed] } }
+      list = flatten(list, z) if z
       was = JSON.parse(g.get_attribute(DICT, KEY))
       now = sorted(list.map { |l| l[:closed] ? l[:pts] + [l[:pts][0]] : l[:pts] })
       same = was.length == now.length && was.zip(now).all? { |a, b| a.flatten.zip(b.flatten).all? { |x, y| (x - y).abs < 0.3 } }
@@ -129,7 +195,7 @@ module JNRRailing
             raise 'no line was left. To remove the railing, select it and press Delete.' if list.empty?
             raise why if why
             type = Store.type_of(model, g, spec)
-            new, moved = loosen(spec, renew(model, g, spec, list), model, g)
+            new, moved = loosen(spec, renew(model, g, spec, list, z), model, g)
             before = Builder.lay(model, g, spec, type)[0]['list'].map { |c| c[:seg] }.max
             after = Builder.lay(model, g, new, type)[0]['list'].map { |c| c[:seg] }.max # raises before anything is touched
             lost = before != after && ((spec['cuts'] || []) + (spec['joins'] || [])).any?
@@ -153,11 +219,65 @@ module JNRRailing
     # ---------- from drawn lines to settings ----------
 
     # list: [{ pts:, closed: }, ...] in the railing's own axes. Several lines leave gaps between them.
-    def renew(model, g, spec, list)
+    # Drawn pieces in plan at one height. Pieces that meet in plan are one line, whatever height they were drawn at.
+    def flatten(list, z)
+      list = list.map do |l|
+        p = l[:pts].map { |q| q[0, 2] + [z] }.each_with_object([]) { |q, o| o << q if o.empty? || Kernel.len(Kernel.sub(q, o[-1])) > 0.5 }
+        p.pop if l[:closed] && p.length > 1 && Kernel.len(Kernel.sub(p[0], p[-1])) <= 0.5
+        { pts: p, closed: l[:closed] && p.length > 2 }
+      end.select { |l| l[:pts].length > 1 }
+      loop do
+        pair = list.permutation(2).find { |a, b| !a[:closed] && !b[:closed] && Kernel.len(Kernel.sub(a[:pts][-1], b[:pts][0])) < 1 } ||
+               list.combination(2).find { |a, b| !a[:closed] && !b[:closed] && [0, -1].any? { |k| Kernel.len(Kernel.sub(a[:pts][k], b[:pts][k])) < 1 } }
+        break unless pair
+        a, b = pair
+        p = Kernel.len(Kernel.sub(a[:pts][-1], b[:pts][0])) < 1 ? a[:pts] + b[:pts].drop(1) : Kernel.len(Kernel.sub(a[:pts][-1], b[:pts][-1])) < 1 ? a[:pts] + b[:pts].reverse.drop(1) : a[:pts].reverse + b[:pts].drop(1)
+        list = list.reject { |l| l.equal?(a) || l.equal?(b) } << { pts: p, closed: false }
+      end
+      list
+    end
+
+    # The stair part a new point of a flat line belongs to. Of the parts under it, the one that comes next to its
+    # neighbours along the old line. Past an end of the stair it stays on the floor there.
+    def under(host, q, line, old)
+      parts = Trace.parts(host)
+      flat = q[0, 2]
+      first, last = parts.map { |x| x['pos'] }.minmax
+      own = lambda { |k| Trace.place(host, old[k])[1] }
+      pos = old.each_index.map(&own)
+      i = (0...line.length - 1).min_by { |k| Trace.beside(flat, [line[k][0, 2], line[k + 1][0, 2]]).round(1) }
+      span = [pos[i], pos[i + 1]].minmax
+      tip = [[0, 1, first, first + 1], [-1, -2, last, last - 1]].find do |k, n, _, near|
+        a, b = line[k][0, 2], line[n][0, 2]
+        (pos[k] - near).abs <= 1 && Kernel.dot(Kernel.sub(flat, a), Kernel.sub(a, b)) > 0 && (Trace.beside(flat, line.map { |p| p[0, 2] }) - Kernel.len(Kernel.sub(flat, a))).abs < 1 && parts.select { |x| !(x['u'] && x['u'].any? { |v| v.abs > 1e5 }) && (x['pos'] - pos[k]).abs <= 1 }.all? { |x| Trace.away(x, flat) > 1 }
+      end
+      return tip[2] if tip
+      parts.min_by { |x| [Trace.away(x, flat).round(0), x['pos'] < span[0] ? span[0] - x['pos'] : x['pos'] > span[1] ? x['pos'] - span[1] : 0, x['k'] ? 0 : 1] }['pos']
+    end
+
+    # The stair part of every new point of one line, and nil for those that were there before. What is drawn on from
+    # the top stays on the upper floor, also when it comes back beside or over the stair. The same at the bottom.
+    def parts_of(host, p, line, old, first, last)
+      known = p.map { |q| line.index { |o| 3.times.all? { |c| (o[c] - q[c]).abs < 0.6 } } }
+      out = p.each_with_index.map { |q, i| known[i] ? nil : under(host, q, line, old) }
+      low, top = Trace.parts(host).map { |x| x['pos'] }.minmax
+      at = lambda { |k| Trace.place(host, old[k])[1] }
+      n = p.length
+      # From the old end on. Where that was moved, from the first point that is past the stair.
+      if last && at[-1] >= top - 1
+        up = known.rindex(line.length - 1) || ((known.rindex { |x| x } || -1) + 1...n).find { |i| out[i] == top }
+      end
+      if first && at[0] <= low + 1
+        down = known.index(0) || (0...(known.index { |x| x } || n)).to_a.reverse.find { |i| out[i] == low }
+      end
+      out.each_with_index.map { |x, i| x && up && i > up ? top : x && down && i < down ? low : x }
+    end
+
+    def renew(model, g, spec, list, z = nil)
       src = spec['source'].reject { |k, _| k == 'line' }
       host = src['kind'] == 'path' ? nil : host_of(model, g, spec)
-      old = host ? marks(host, src, spec['skip'] || []) : nil
-      line = host ? old.map { |a| p, pos = Trace.place(host, a); p + [height(host, p, pos)] } : src['pts'].map { |p| p.map(&:to_f) }
+      old = host ? marks(host, src, spec['skip'] || [], TopEnd.more(host, spec)) : nil
+      line = host ? old.map { |a| p, pos = Trace.place(host, a); p + [z || height(host, p, pos)] } : src['pts'].map { |p| p.map(&:to_f) }
       if list.length == 1 && list[0][:closed]
         raise 'a railing on a stair can not go round in a closed line.' if host
         pts = list[0][:pts]
@@ -170,14 +290,16 @@ module JNRRailing
       return spec.merge('skip' => gaps(list), 'source' => src.merge('pts' => list.flatten(1), 'closed' => false)) unless host
       path = list.each_with_index.flat_map do |p, k|
         p = straight(p, line)
+        on = z && parts_of(host, p, line, old, k.zero?, k == list.length - 1)
         p.each_with_index.map do |q, i|
           n = line.index { |o| 3.times.all? { |c| (o[c] - q[c]).abs < 0.6 } }
-          pos = n ? nil : where(host, q)
+          pos = n ? nil : z ? on[i] : where(host, q)
           a = n ? old[n].reject { |c, _| c == 'x' } : Trace.anchor(host, q[0, 2], pos, pos)
           i == p.length - 1 && k < list.length - 1 ? a.merge('x' => true) : a
         end
       end
-      spec.merge('skip' => [], 'source' => src.merge('path' => path))
+      # The path has its own end now.
+      spec.reject { |k, _| k == 'onto' }.merge('skip' => [], 'source' => src.merge('path' => path))
     end
 
     # An end that was trimmed to a place would stay there, whatever happens to the line. Who moves that end of

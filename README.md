@@ -51,6 +51,9 @@ Everything is on one toolbar and in one panel, which shows the page of what you 
 
 ![A stair with handles: triangles make a run longer, shorter or turn it, squares move a run](docs/images/edit-stair.png)
 
+While you edit, the rest of the model goes pale. **Hide everything else** and **View from above** help
+in a full model, and both go back when you are done.
+
 Parts that belong together follow each other:
 
 ```mermaid
@@ -73,6 +76,11 @@ railings.
 
 ![Four stairs: steel plate stringers, closed wooden stringers, a central steel beam and steel channels](docs/images/steel-and-wood.png)
 
+**Last step at floor level** lets a stair make its last step itself, with its own thickness and length.
+A railing can end on the last step or go on to the floor:
+
+![Three side views: the railing ends on the last step, on the floor, or on a last step that the stair makes itself](docs/images/top-of-stair.png)
+
 Curved, winding and odd-shaped stairs are made from faces, one for each step:
 
 ![A ring of 18 faces in plan, and the curved stair with railings made from it](docs/images/stair-from-faces.png)
@@ -90,7 +98,10 @@ These four are there to start with. Duplicate one and change what you like:
 
 To change where a railing goes, double-click it and draw:
 
-![Four steps: double-click the railing, its line appears, change the line, click outside and it is built](docs/images/edit-railing-line.png)
+![Four steps: double-click the railing, its line lies flat over the stair, draw on at the top, click outside and it is built](docs/images/edit-railing-line.png)
+
+On a stair or ramp the line lies flat, as in Revit, over a dashed drawing of the stair. The heights
+come from the stair by themselves, and what you do not move stays where it was.
 
 - Posts and balusters are cut to the surface they meet, and posts stand on one step or landing.
 - Rails are mitred at corners, also where they turn into a slope.
@@ -116,7 +127,7 @@ End a railing on a wall and it follows that wall when it moves:
 
 ## Install
 
-1. Download `dist/jnr_stair_railing_2.12.0.rbz`.
+1. Download `dist/jnr_stair_railing_2.13.0.rbz`.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > JNR Stair and Railing**.
 

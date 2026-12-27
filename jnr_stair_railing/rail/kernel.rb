@@ -18,6 +18,7 @@ module JNRRailing
                'gap' => [0, 500], 'low' => [0, 2000], 'high' => [0, 2000], 'lo' => [-2000, 2000], 'hi' => [-2000, 2000], 'lift' => [-10_000, 10_000], 'aside' => [-2000, 2000] }.freeze
     RAILS = (1..30).map(&:to_s).freeze # a rail by its place in the list, counted from 1
     CHOICE = { 'join' => %w[auto vertical], 'corner' => %w[one mitre square], 'mode' => %w[none tread space], 'on' => %w[floor rail] + RAILS, 'to' => %w[top] + RAILS, 'kind' => %w[none panel comp], 'stand' => %w[land step edge] }.freeze
+    SHORT = 450.0 # two posts closer than this at the top of a stair stand in each other's way
     MAX_PARTS = 5000
     CURVE = 25.0 # a turn up to this many degrees is part of a curve, and is never cut
 
@@ -97,7 +98,16 @@ module JNRRailing
     # ---------- paths ----------
 
     # One side of a stair, from the record JNR Stair keeps on each stair.
-    def stair_path(host, side)
+    # more: how far it goes on past the top, level with the upper floor. See TopEnd.
+    def stair_path(host, side, more = 0.0)
+      segs = stair_edge(host, side)
+      return segs unless more > 0 && segs.any?
+      a = segs[-1]['b']
+      d = unit(sub(plan(a), plan(segs[-1]['a'])))
+      segs + [{ 'a' => a, 'b' => add(plan(a), d, more) + [a[2]], 'k' => 'flat' }.merge(segs[-1]['shape'] ? { 'shape' => true } : {})]
+    end
+
+    def stair_edge(host, side)
       # A stair made from faces brings both its edges with it.
       if host['sides']
         return host['sides'][side].map do |a, b, za, zb, floor|
@@ -883,6 +893,8 @@ module JNRRailing
         else kept << m
         end
       end
+      # A short level part at the top takes one post, at its end, not one on each side of it.
+      kept.delete_at(-2) if kept.length > 1 && kept[-1][4] == :last && kept[-2][4] == :slopes && kept[-1][0] - kept[-2][0] < SHORT && ch[-1][:s]['k'] == 'flat' && ch[-1][:zb] >= ch[0][:za]
       if ps > 0 && post['max'] > 0
         bounds = (kept.map(&:first) + [0.0, total]).uniq.sort
         bounds.each_cons(2) do |a, b|

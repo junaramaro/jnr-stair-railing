@@ -106,7 +106,7 @@ module JNRStairRailing
     def use_type(model, name)
       return unless store.types(model).key?(name)
       list = picks(model)
-      return side.draft(model)['type'] = name if list.empty?
+      return side.draft(model).merge!('type' => name).delete('last') if list.empty?
       return edit(model, list[0], "Change #{self::KIND[:word]} type") { |s| s.merge('type' => name) } if list.length == 1
       leave(model)
       return unless may_redraw?(list)

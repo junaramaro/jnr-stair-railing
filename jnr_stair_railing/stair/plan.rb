@@ -275,6 +275,8 @@ module JNRStair
         runs = ra + [rb[0].reject { |k, _| k == 'offset' }.merge('turn' => turn)] + rb.drop(1)
       end
       spec = sa.merge('height' => total, 'runs' => runs, 'complete' => sb['complete']).reject { |k, _| k == 'steps' }
+      # The upper stair is the one that ends at a floor.
+      spec = spec.merge('last' => sb['last'] || { 'on' => Kernel.last?(sb, tb) }) unless la['ramp']
       spec['steps'] = { 'n' => count, 'h' => total } if count != Kernel.solve(ta, total)[0]
       spec = Kernel.rebalance(spec, ta)
       unless on || spec['runs'].length <= ra.length
@@ -334,7 +336,7 @@ module JNRStair
     # The lower stair without its last riser, so that it ends on its last step. Nil without one.
     def short(sa, type)
       lay = Kernel.layout(sa, type)
-      return if lay['ramp'] || type['top_tread'] || lay['count'] < 3
+      return if lay['ramp'] || Kernel.last?(sa, type) || lay['count'] < 3
       runs = ids(sa['runs'])
       if runs[-1]['n'] > 1 then runs[-1] = runs[-1].merge('n' => runs[-1]['n'] - 1)
       elsif runs.length > 1 then runs.pop

@@ -84,7 +84,13 @@ module JNRStair
       locked = shared.select(&:locked?)
       locked.each { |g| g.locked = false }
       spec = Kernel.rebalance(spec, type)
-      lay = Kernel.layout(spec, type)
+      # From now on this stair says for itself whether it makes its last step, whatever happens to the type.
+      unless spec['last'] || Kernel.ramp?(type)
+        was = group.get_attribute(DICT, 'type_copy')
+        spec = spec.merge('last' => { 'on' => Kernel.last?({}, was ? Kernel.clean_type(JSON.parse(was)) : type) })
+      end
+      plain = Kernel.layout(spec, type)
+      lay = Kernel.whole(plain)
       shared.each { |g| g.transformation = frame_of(g) }
       ents = group.entities
       old = ents.grep(Sketchup::Group)
@@ -109,7 +115,7 @@ module JNRStair
         paint(g, mats, Geom::Vector3d.new(q['d'][0], q['d'][1], 0))
       end
       (built ? [] : lay['landings']).each_with_index do |ld, i|
-        g = part(ents, pool, kept, "Landing #{i + 1}")
+        g = part(ents, pool, kept, ld['last'] ? 'Last step' : "Landing #{i + 1}")
         face = g.entities.add_face(Kernel.landing_plan(lay, i, type).map { |x, y| pt(x, y, ld['z']) })
         face.pushpull(face.normal.z > 0 ? -ld['t'] * MM : ld['t'] * MM)
         paint(g, mats, nil)
@@ -127,7 +133,7 @@ module JNRStair
       ents.add_cpoint(ORIGIN) if kept.empty? && ents.grep(Sketchup::ComponentInstance).empty?
       Seams.hide(kept) unless built # its parts really are separate pieces
       add_nosings(ents, strips, lay, type, pr, mats['mat_nosing'], across)
-      data = { 'schema' => 1, 'spec' => JSON.generate(spec), 'type_copy' => JSON.generate(type), 'host' => JSON.generate(Kernel.host(lay).merge(built ? { 'beside' => Assembled.beside(lay, type, sup) } : {})) }
+      data = { 'schema' => 1, 'spec' => JSON.generate(spec), 'type_copy' => JSON.generate(type), 'host' => JSON.generate(Kernel.host(plain).merge(built ? { 'beside' => Assembled.beside(lay, type, sup) } : {})) }
       shared.each do |g|
         { 'np' => pr, 'ge_np' => ge, 'sup_np' => sup }.each { |k, v| v ? g.set_attribute(DICT, Store::SHAPES[k], JSON.generate(v)) : g.delete_attribute(DICT, Store::SHAPES[k]) }
         data.each { |k, v| g.set_attribute(DICT, k, v) }
@@ -135,7 +141,7 @@ module JNRStair
       end
       group.definition.description = "JNR #{lay['ramp'] ? 'Ramp' : 'Stair'}, type #{spec['type']}"
       locked.each { |g| g.locked = true }
-      lay
+      plain
     end
 
     # Reuses the part's group from last time. Making new ones on every edit would

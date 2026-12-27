@@ -16,6 +16,7 @@ module JNRStair
       'build' => 'concrete', 'tread_t' => 40.0, 'riser_on' => false, 'riser_t' => 12.0, 'land_kind' => 'plate',
       'sup_left' => 'stringer', 'sup_right' => 'stringer', 'sup_mid' => 0.0, 'sup_np' => '', 'sup_t' => 12.0, 'sup_h' => 300.0, 'sup_up' => 40.0, 'mat_sup' => ''
     }.freeze
+    LAST = { 'last_t' => [50, 1000], 'last_len' => [100, 20_000] }.freeze # the last step at floor level
     LIMITS = { 'riser' => [50, 400], 'going' => [100, 1000], 'width' => [300, 20_000], 'waist' => [50, 1000],
                'landing_t' => [50, 1000], 'landing_depth' => [0, 20_000], 'gap' => [0, 20_000], 'nosing' => [0, 60],
                'calc_r' => [0.1, 10], 'calc_g' => [0.1, 10], 'calc_target' => [100, 10_000], 'calc_min' => [0, 10_000],
@@ -111,6 +112,35 @@ module JNRStair
       return solve(type, spec['height'])[1] * type['slope'] if ramp?(type)
       g = spec['going'].to_f
       g > 0 ? [[g, LIMITS['going'][0]].max, LIMITS['going'][1]].min.to_f : type['going']
+    end
+
+    # Whether the stair makes its last step itself, level with the upper floor. Off: the floor is the last step.
+    # Every stair says so for itself. The type only says how a new one starts.
+    def last?(spec, type)
+      return false if ramp?(type)
+      own = spec['last']
+      own.is_a?(Hash) ? own['on'] == true : type['top_tread']
+    end
+
+    # That step: { 't' => how thick, 'len' => how far it goes in from the edge of the floor }, or nil.
+    # What was not set: as thick as a landing, and as long as any other step.
+    def tail(spec, type)
+      return unless last?(spec, type)
+      own = spec['last'] || {}
+      at = lambda { |k, lim, other| v = own[k].to_f; v > 0 ? [[v, LAST[lim][0]].max, LAST[lim][1]].min.to_f : other }
+      { 't' => built?(type) ? Assembled.landing_t(type) : at.call('t', 'last_t', type['landing_t']), 'len' => at.call('len', 'last_len', going_of(spec, type)) }
+    end
+
+    # The same stair with that step as one more landing, and an empty run after it. So it is made, joined to the
+    # steps and given its edges in the same way as any landing.
+    def whole(lay)
+      l = lay['last']
+      return lay unless l
+      q = lay['runs'].last
+      z = q['z1']
+      lay.merge('runs' => lay['runs'] + [{ 'id' => nil, 's' => add(q['e'], q['d'], l['depth']), 'e' => add(q['e'], q['d'], l['depth']), 'd' => q['d'], 'n' => 0, 'first' => q['first'] + q['n'],
+                                          'z0' => z, 'z1' => z, 'len' => 0.0, 'under' => q['under'], 'end' => true }],
+                'landings' => lay['landings'] + [l], 'last' => nil)
     end
 
     def rule(type, riser, going)
@@ -356,10 +386,9 @@ module JNRStair
           d2 = d
         end
         n = q['n'].to_i
-        top = type['top_tread'] && k + n >= count
-        len = (top || ramp?(type) ? n : n - 1) * g
+        len = (ramp?(type) ? n : n - 1) * g
         runs << { 'id' => q['id'] || i, 's' => st, 'd' => d2, 'n' => n, 'first' => k, 'z0' => z, 'z1' => z + n * r, 'len' => len,
-                  'e' => add(st, d2, len), 'top_tread' => top }
+                  'e' => add(st, d2, len) }
         k += n
         e = runs.last['e']
         d = d2
@@ -368,7 +397,14 @@ module JNRStair
       runs.each_with_index { |q, i| lands[i]['t'] += r if q['len'] < 0.01 && lands[i] } unless built?(type)
       zb = -(type['under'] == 'flat' ? type['toe'] : 0.0)
       ground(runs, lands, built?(type) ? 'cut' : type['under'], zb, w)
-      { 'zb' => zb, 'ramp' => ramp?(type), 'count' => count, 'placed' => k, 'riser' => r, 'going' => g, 'width' => w, 'short' => short,
+      last = k >= count && runs.any? && tail(spec, type)
+      if last
+        q = runs.last
+        one = q['len'] < 0.01 && !built?(type) ? r : 0.0 # it closes the only riser of that run too
+        poly = [[0, 1], [0, -1], [last['len'], -1], [last['len'], 1]].map { |u, s| add(add(q['e'], q['d'], u), left(q['d']), s * w / 2) }
+        last = { 'poly' => poly, 'z' => q['z1'], 't' => [last['t'] + one, q['z1']].min, 'depth' => last['len'], 'last' => true, 'under' => 'cut' }
+      end
+      { 'last' => last || nil, 'zb' => zb, 'ramp' => ramp?(type), 'count' => count, 'placed' => k, 'riser' => r, 'going' => g, 'width' => w, 'short' => short,
         'runs' => runs, 'landings' => lands, 'height' => spec['height'].to_f, 'depth' => depth }
     end
 
@@ -499,10 +535,10 @@ module JNRStair
       (lay['ramp'] ? 0 : q['n']).times do |j|
         last = j == q['n'] - 1
         pts << [j * g, z0 + (j + 1) * r]
-        next if last && !q['top_tread']
+        next if last
         lip = nos
         # The last riser of a run leans only where the run has room for it. See tongue.
-        lip = deep ? nos : 0 if last || (j == q['n'] - 2 && !q['top_tread'])
+        lip = deep ? nos : 0 if j == q['n'] - 2
         pts << [(j + 1) * g + lip, z0 + (j + 1) * r]
       end
       if deep then pts << [len + deep, z1]
@@ -526,7 +562,9 @@ module JNRStair
         if at.call(zb) > x
           far = [at.call(zb), len + up['depth']].min
           pts << [x, zb] << [far, zb]
-          pts << [far, sof.call(far)] if far < at.call(zb) - 0.5
+          # Too short for the slab to run out under it. A last step still ends at its own thickness, as it meets a floor
+          # there: its underside goes up to that from the last riser on.
+          pts << [far, sof.call(far)] if far < at.call(zb) - 0.5 && !up['last']
         end
         pts << [x, [sof.call(x), q['under'] == 'cut' ? z0 : floor].max] unless at.call(zb) > x
       else
@@ -545,12 +583,12 @@ module JNRStair
     end
 
     # Tread edges that carry a nosing, as [run index, distance along the run, z].
-    # The very last riser belongs to the floor above, unless the stair has a top tread.
+    # The very last riser belongs to the floor above, unless the stair makes that step itself.
     def nosings(lay)
       return [] if lay['ramp']
       lay['runs'].each_with_index.flat_map do |q, i|
         n = q['n']
-        n -= 1 if lay['landings'][i].nil? && !q['top_tread']
+        n -= 1 if n > 0 && lay['landings'][i].nil?
         (0...n).map { |j| [i, j * lay['going'], q['z0'] + (j + 1) * lay['riser']] }
       end
     end
@@ -564,6 +602,7 @@ module JNRStair
         side = lambda do |s|
           a = add(q['s'], l, s * w / 2)
           b = add(q['e'], l, s * w / 2)
+          b = add(b, q['d'], lay['last']['depth']) if lay['last'] && q.equal?(lay['runs'].last)
           [[a[0], a[1], q['z0'] + (lay['ramp'] ? 0 : lay['riser'])], [b[0], b[1], q['z1']]].map { |p| p.map { |v| v.round(3) } }
         end
         { 'id' => q['id'], 'left' => side[1], 'right' => side[-1], 'risers' => q['n'], 'first' => q['first'] + 1,

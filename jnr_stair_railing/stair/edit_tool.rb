@@ -83,6 +83,12 @@ module JNRStair
 
     attr_reader :group, :mode
 
+    # Leaving it puts back whatever was out of sight.
+    def deactivate(view)
+      super
+      JNRStairRailing::Focus.done(view.model)
+    end
+
     def initialize(group, mode = 'drag')
       @group = group
       @mode = MODES.key?(mode) ? mode : 'drag'
@@ -123,6 +129,7 @@ module JNRStair
       @tr = Builder.frame_of(@group)
       @now = Kernel.layout(@spec, @type)
       @handles = @mode == 'drag' ? handles : []
+      @own = Preview.parts(@now, @type, @tr, 0...@now['runs'].length)[1]
       @edges = @mode == 'line' ? LineUp.edges(@now, @tr) : []
     end
 
@@ -515,6 +522,7 @@ module JNRStair
 
     def draw(view)
       return unless Store.stair?(@group)
+      stand_out(view) unless @mode == 'line'
       paint(view, @view_parts, @why ? RED : DrawTool::PINK) if @view_parts
       draw_edges(view) if @mode == 'line'
       draw_way(view) if @drag && (@hold || @lock)
@@ -526,6 +534,16 @@ module JNRStair
         view.draw_points([@hot[:at]], 20, @hot[:kind] == :end ? 7 : 2, Sketchup::Color.new(26, 26, 26)) if @hot && @hot[:at]
       end
       note(view, about, !@why.nil?) if @ghost && @lay
+    end
+
+    # The rest of the model goes pale, and this stair keeps clear lines. Lining up needs the rest, so not there.
+    def stand_out(view)
+      JNRStairRailing::Focus.veil(view) unless JNRStairRailing::Focus.away?(view.model)
+      return if @own.nil? || @own.empty?
+      view.line_width = 2
+      view.line_stipple = ''
+      view.drawing_color = Sketchup::Color.new(26, 26, 26)
+      view.draw2d(GL_LINES, @own.map { |p| s = view.screen_coords(p); Geom::Point3d.new(s.x, s.y, 0) })
     end
 
     # A dashed line the way it is held, in the color of the axis.

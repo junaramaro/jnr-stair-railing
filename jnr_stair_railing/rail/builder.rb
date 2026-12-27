@@ -23,7 +23,7 @@ module JNRRailing
         stair = Store.host(model, group, spec)
         host = stair ? JSON.parse(stair.get_attribute(STAIR, 'host')) : src['copy']
         raise 'The stair for this railing is missing.' unless host
-        segs = src['path'] ? Trace.legs(host, src['path']) : Kernel.stair_path(host, src['side'])
+        segs = src['path'] ? Trace.legs(host, src['path']) : Kernel.stair_path(host, src['side'], TopEnd.more(host, spec))
         return [segs, false, src['side'] == 'left' ? -1 : 1, stair, host]
       end
       [Kernel.drawn_path(src['pts'], src['closed']), src['closed'] ? true : false, src['flip'] ? -1 : 1, nil, nil]
@@ -34,7 +34,7 @@ module JNRRailing
       segs = Trace.drape(host, segs, (type['offset'] + spec['aside'].to_f) * sign) if spec['source']['path']
       sizes = Store.sizes(model, type)
       more = Ends.more(spec)
-      more['firm'] = Kernel.uneven(host, type['offset'] + spec['aside'].to_f) if host && !spec['source']['path']
+      more['firm'] = Kernel.uneven(host, type['offset'] + spec['aside'].to_f) if host
       out = Kernel.layout(segs, closed, sign, type, sizes, spec['skip'] || [], more)
       [Reach.fit(spec, type, Ground.fit(model, group, spec, type, out, sizes, host), sizes), stair, host, sign]
     end

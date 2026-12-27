@@ -41,7 +41,7 @@ module JNRStair
         base = d['base']
         top = d['top']
         spec = { 'type' => current(model), 'height' => top - base, 'align' => d['align'], 'width' => d['width'],
-                 'going' => d['going'] > 0 ? d['going'] : Kernel.calc_going(type, top - base), 'runs' => [], 'complete' => false }
+                 'going' => d['going'] > 0 ? d['going'] : Kernel.calc_going(type, top - base), 'last' => d['last'], 'runs' => [], 'complete' => false }
       end
       lay = Kernel.layout(spec, type)
       code = JNRStair.code
@@ -59,8 +59,8 @@ module JNRStair
         'codes' => Codes::LIST.map { |k, v| [k, v['name']] }, 'materials' => model.materials.map(&:name).sort,
         'levels' => Store.levels(model), 'selected' => g ? (g.name.empty? ? 'Stair' : g.name) : nil,
         'base' => base.round(3), 'top' => top.round(3), 'align' => spec['align'] || 'center', 'width_used' => lay['width'].round(1), 'width_from' => spec['width'].to_f > 0 ? 'own' : 'type',
-        'going_used' => lay['going'].round(1), 'going_from' => going_from(spec, type), 'limits' => Kernel::LIMITS,
-        'inside' => (x = inside(model)) && (OpenEdit.editing?(x) ? 'faces' : 'hand'), 'low' => lowest(type), 'edge_fit' => tight.round(3), 'ge_lost' => !type['ge_np'].empty? && ge.nil?, 'air' => (lay['runs'] + lay['landings']).any? { |x| x['over'] },
+        'going_used' => lay['going'].round(1), 'going_from' => going_from(spec, type), 'limits' => Kernel::LIMITS.merge(Kernel::LAST), 'last' => list.length > 1 ? nil : LastStep.state(model, g, spec, type),
+        'inside' => (x = inside(model)) && (OpenEdit.editing?(x) ? 'faces' : 'hand'), 'focus' => focus_on(model) ? JNRStairRailing::Focus.state(model) : nil, 'low' => lowest(type), 'edge_fit' => tight.round(3), 'ge_lost' => !type['ge_np'].empty? && ge.nil?, 'air' => (lay['runs'] + lay['landings']).any? { |x| x['over'] },
         'np_lost' => !type['np'].empty? && Store.nosing(model, type).nil?,
         'edit' => tool_state && tool_state['edit'], 'shape' => shape && { 'body' => shape['body'], 'plan' => OpenEdit.editing?(g), 'n' => shape['steps'].length, 'slope' => lay['slope'] && lay['slope'].round(1) }, 'drawn' => model.selection.to_a.any? { |e| e.is_a?(Sketchup::Edge) || e.is_a?(Sketchup::Face) }, 'pair' => model.selection.to_a.count { |e| Store.stair?(e) } == 2,
         'show_profile' => (n = @show_profile; @show_profile = nil; n), 'tool' => tool_state, 'toast' => take_toast,
@@ -184,6 +184,7 @@ module JNRStair
       when 'edit' then JNRStair.start_edit(data.to_s)
       when 'combine' then JNRStair.start_combine
       when 'from' then JNRStair.tool.is_a?(FromTool) && data ? JNRStair.tool.option(data.to_s) : JNRStair.start_from
+      when 'alone', 'above' then focus(model, name)
       when 'plan' then OpenEdit.editing?(target(model)) ? model.close_active : JNRStair.start_edit
       when 'help' then Native.help
       when 'body' then set_body(model, data.to_s)
@@ -194,11 +195,34 @@ module JNRStair
       when 'slab_op' then start_piece(model, data.to_s)
       when 'slab_own' then JNRStair.tool.set_own(model, data['key'].to_s, own_profile(model, data)) if JNRStair.tool.is_a?(PieceTool)
       when 'slab_join' then join_all(model)
+      when 'match_floor' then (g = target(model); leave(model); model.select_tool(FloorTool.new(g)))
       when 'pick' then model.select_tool(ElevationTool.new(data.to_s == 'top' ? 'top' : 'base'))
       when 'save' then export(model)
       when 'load' then import(model)
       end
       JNRStair.tool.refresh if JNRStair.tool && !%w[edit combine from plan t_finish t_back].include?(name)
+    end
+
+    # The stair whose shape is being changed right now, by its handles or by its faces.
+    def focus_on(model)
+      return JNRStair.tool.group if JNRStair.tool.is_a?(EditTool) && Store.stair?(JNRStair.tool.group)
+      x = inside(model)
+      x && OpenEdit.editing?(x) ? x : nil
+    end
+
+    # What helps to see it: the rest out of the way, or a view from straight above.
+    def focus(model, name)
+      g = focus_on(model)
+      return unless g
+      if name == 'alone' then JNRStairRailing::Focus.alone(model, [g] + JNRRailing::Store.railings(model).select { |r| r.parent == g.parent && JNRRailing::Store.host(model, r, JNRRailing::Store.spec(r)) == g })
+      elsif model.active_path then JNRStairRailing::Focus.above(model, JNRStairRailing::Focus.drawn(g))
+      else
+        tr = JNRRailing::Ground.world(model, g) || g.transformation
+        b = JSON.parse(g.get_attribute(DICT, 'host'))
+        pts = (b['steps'] ? b['steps'].flat_map { |s| s['poly'].map { |p| p + [s['z'][1]] } } : b['runs'].flat_map { |q| q['left'] + q['right'] } + b['landings'].flat_map { |l| l['outline'].map { |p| p[0, 2] + [l['z']] } })
+        JNRStairRailing::Focus.above(model, pts.map { |p| Builder.pt(*p).transform(tr) })
+      end
+      model.active_view.invalidate
     end
 
     # ---------- slab edges ----------
@@ -320,8 +344,9 @@ module JNRStair
 
     # Gives up a stair's own width or run depth. With the comfort rule on, run depth is worked out again.
     def reset(model, key)
-      return unless %w[width going].include?(key)
       g = target(model)
+      return LastStep.set(model, g, key, nil) if Kernel::LAST.key?(key)
+      return unless %w[width going].include?(key)
       if g
         edit(model, g, 'Use type size') do |s|
           s.merge(key => key == 'going' ? Kernel.calc_going(Store.type_of(model, g, s), s['height']) : 0)
@@ -350,7 +375,7 @@ module JNRStair
       return say('Only stairs of steel or wood parts have a parts list.') unless Kernel.built?(type) && spec['shape'].nil?
       path = UI.savepanel('Save parts list', nil, "#{g.name} parts.csv")
       return unless path
-      rows = Assembled.cut_list(Kernel.layout(Kernel.rebalance(spec, type), type), type, Store.shape(model, type, 'sup_np', g))
+      rows = Assembled.cut_list(Kernel.whole(Kernel.layout(Kernel.rebalance(spec, type), type)), type, Store.shape(model, type, 'sup_np', g))
       q = lambda { |v| "\"#{v.to_s.gsub('"', '""')}\"" }
       # The mark at the start lets Excel read accents correctly.
       File.write(path, "\uFEFFStair,Type,Part,Length mm,Width or depth mm,Thickness mm,Count\r\n" + rows.map { |r| ([q[g.name], q[spec['type']], q[r[0]]] + r[1..-1]).join(',') }.join("\r\n") + "\r\n", encoding: 'UTF-8')
@@ -529,6 +554,7 @@ module JNRStair
       num = Float(value) rescue nil
       case key
       when 'from_click' then d['from_click'] = value ? true : false
+      when 'last', 'last_t', 'last_len' then LastStep.set(model, g, key, value) unless picks(model).length > 1
       when 'align'
         return unless DrawTool::ALIGN.include?(value)
         g ? edit(model, g, 'Stair draw line') { |s| s.merge('align' => value) } : d['align'] = value

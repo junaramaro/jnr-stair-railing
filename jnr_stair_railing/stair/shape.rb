@@ -254,7 +254,7 @@ module JNRStair
     # 'runs' says how many steps there are, for whatever only counts them.
     def settle(spec, type)
       n = spec['shape']['steps'].length
-      spec.merge('complete' => true, 'runs' => [{ 'n' => K.ramp?(type) || type['top_tread'] ? n : n + 1, 'turn' => 0.0 }])
+      spec.merge('complete' => true, 'runs' => [{ 'n' => K.ramp?(type) || K.last?(spec, type) ? n : n + 1, 'turn' => 0.0 }])
     end
 
     def layout(spec, type)
@@ -273,7 +273,7 @@ module JNRStair
         r, count, g = h, n, run
         tilt = h / run
       else
-        count = type['top_tread'] ? n : n + 1
+        count = K.last?(spec, type) ? n : n + 1
         r = h / count
         lo, hi = K::LIMITS['riser']
         raise "#{n} face#{'s' if n > 1} for a height of #{h.round} mm makes steps #{r.round} mm high. Draw one face for each step, or use a line instead." if r > hi
@@ -300,7 +300,7 @@ module JNRStair
           s = [a, low].map { |t| under == 'flat' ? zb : under == 'cut' ? [t, 0.0].max : t }
           s = [top[0] - type['waist']] * 2 if body == 'treads'
         end
-        q.merge(top: top, low: s, land: land, up: ramp ? 0.0 : (i == n - 1 && type['top_tread'] ? 0.0 : r))
+        q.merge(top: top, low: s, land: land, up: ramp ? 0.0 : (i == n - 1 && K.last?(spec, type) ? 0.0 : r))
       end
       { 'shape' => list, 'body' => body, 'zb' => zb, 'ramp' => ramp, 'count' => count, 'placed' => count, 'riser' => ramp ? h / n : r, 'going' => ramp ? run / n : g,
         'width' => wide, 'short' => 0.0, 'runs' => [], 'landings' => [], 'height' => h, 'depth' => wide, 'slope' => ramp ? run / h : nil }

@@ -9,6 +9,8 @@ module JNRRailing
   #     across: mm from its left or right edge or its centre line
   #   { 'c' => run, 'k' => corner, 'n' => corners, 't' => turn }  a corner of the landing before
   #     that run, for as long as the stair turns the same way there
+  # 'f' => 'top' or 'low' puts the point on the upper or lower floor, also where that is beside or over the
+  # stair, as along the opening of a stairwell.
   # 'x' => true leaves out the part that starts at this point.
   module Trace
     K = Kernel
@@ -139,8 +141,16 @@ module JNRRailing
         return frame(host, far ? i + 1 : i, p, far ? 'a' : 'b')
       end
       i = [(q['pos'] / 2.0).floor, 0].max
+      # Asked for the floor itself, and not simply past the end of the stair: that has to be remembered.
+      if lo == hi && floor?(q)
+        top = q['pos'] > 0
+        a = frame(host, i, p, top ? 'b' : 'a')
+        return (top ? a['u'] > 0.5 : a['u'] < -0.5) ? a : a.merge('f' => top ? 'top' : 'low')
+      end
       frame(host, i, p)
     end
+
+    def floor?(q) q['u'] && q['u'].any? { |v| v.abs > 1e5 } ? true : false end
 
     def last(q) K.add(q['start'].map(&:to_f), q['dir'].map(&:to_f), K.len(K.sub(q['left'][1][0, 2], q['left'][0][0, 2]))) end
 
@@ -177,6 +187,7 @@ module JNRRailing
           else [a['u'] * host['going'].to_f, full].min
           end
       v = a['v'] + { 'l' => w, 'r' => -w, 'c' => 0.0 }[a['s']].to_f
+      return [spot(q['start'].map(&:to_f), q['dir'].map(&:to_f), u, v), a['f'] == 'top' ? 2 * i + 1 : 2 * i - 1] if a['f']
       [spot(q['start'].map(&:to_f), q['dir'].map(&:to_f), u, v), u < -0.5 ? 2 * i - 1 : u > full + 0.5 ? 2 * i + 1 : 2 * i]
     end
 
@@ -194,8 +205,8 @@ module JNRRailing
     end
 
     # The path a railing has before anyone changes it: the edge of the stair.
-    def nodes(host, side, skip = [])
-      segs = K.stair_path(host, side)
+    def nodes(host, side, skip = [], more = 0.0)
+      segs = K.stair_path(host, side, more)
       return [] if segs.empty?
       out = segs.each_with_index.map do |s, i|
         a = mark(host, s['a'], s['z0'] || s['a'][2])
@@ -257,7 +268,9 @@ module JNRRailing
       raise 'The path is too short for this offset.' if moved.empty?
       out = moved.flat_map do |m|
         leg = m[:s]['from']
-        over(list, m[:p], m[:q], leg['at'][0] - 1, leg['at'][1] + 1).map { |s| s.merge('skip' => leg['x'], 'leg' => legs.index { |l| l.equal?(leg) }, 'laid' => true) }
+        # Along a floor it stays on that floor, whatever part of the stair is nearer.
+        room = leg['at'][0] == leg['at'][1] && list.any? { |q| q['pos'] == leg['at'][0] && floor?(q) } ? 0 : 1
+        over(list, m[:p], m[:q], leg['at'][0] - room, leg['at'][1] + room).map { |s| s.merge('skip' => leg['x'], 'leg' => legs.index { |l| l.equal?(leg) }, 'laid' => true) }
       end
       step = [host['riser'].to_f * 1.6, 60.0].max
       out.each_cons(2) do |a, b|
@@ -344,7 +357,7 @@ module JNRRailing
       c = K.dot(d, part['d'])
       s = s.merge('g' => part['g'], 'r' => part['r'], 'z0' => part['z0'], 'n' => part['n'], 'u0' => u)
       _ = len
-      c > 0.99999 ? s.merge('k' => 'run') : s.merge('k' => 'step', 'du' => c)
+      c > 0.99999 ? s.merge('k' => 'run', 'no' => part['pos'] / 2) : s.merge('k' => 'step', 'du' => c)
     end
 
     # ---------- changing it ----------

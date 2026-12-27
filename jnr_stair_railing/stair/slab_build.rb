@@ -104,7 +104,7 @@ module JNRStair
     def lines(model, stair)
       s = Store.spec(stair)
       t = Store.type_of(model, stair, s)
-      Slab.lines(Kernel.layout(Kernel.rebalance(s, t), t), t)
+      Slab.lines(Kernel.whole(Kernel.layout(Kernel.rebalance(s, t), t)), t)
     end
 
     # Where a picked edge is now, as { 'w', 's', 'o' }, or nil when it is gone.

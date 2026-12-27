@@ -69,11 +69,11 @@ module JNRRailing
         'users' => Store.railings(model).count { |r| Store.spec(r)['type'] == spec['type'] }, 'limits' => Kernel::LIMITS,
         'materials' => (model.materials.map(&:name) + [Builder::COLOR, Builder::TIMBER, Builder::GLASS].map(&:first)).uniq.sort, 'lib_types' => Library.read('types').keys.sort_by(&:downcase),
         'lib_type' => library_state('types', spec['type'], type), 'profiles' => profile_list(model), 'tab' => take_tab,
-        'show_profile' => (n = @show_profile; @show_profile = nil; n), 'inside' => (x = inside(model)) && (PathEdit.editing?(x) ? 'path' : 'hand'), 'tool' => tool_state, 'toast' => take_toast,
+        'show_profile' => (n = @show_profile; @show_profile = nil; n), 'inside' => (x = inside(model)) && (PathEdit.editing?(x) ? 'path' : 'hand'), 'focus' => x && PathEdit.editing?(x) ? JNRStairRailing::Focus.state(model) : nil, 'flat' => x && !x.get_attribute(DICT, PathEdit::FLAT).nil?, 'tool' => tool_state, 'toast' => take_toast,
         'selected' => g ? (g.name.empty? ? 'Railing' : g.name) : nil, 'on_stair' => src['kind'] == 'stair', 'skip' => (spec['skip'] || []).any? || !src['path'].nil?, 'changed' => !src['path'].nil?,
         'where' => g ? place(model, g, spec) : '', 'lift' => spec['lift'].to_f.round(3), 'aside' => spec['aside'].to_f.round(3), 'trimmed' => !g.nil? && Ends.any?(spec), 'over_a' => ((spec['over'] || {})['a'] || type['ext']).to_f, 'over_b' => ((spec['over'] || {})['b'] || type['ext_end']).to_f,
         'post_a' => end_post(spec, type, 'a'), 'post_b' => end_post(spec, type, 'b'), 'post_c' => end_post(spec, type, 'c'), 'ground' => spec['ground'] != false, 'picked' => !Ground.picked(spec).nil?, 'reached' => !Reach.picked(spec).nil?, 'unlike' => unlike(model, g),
-        'cut_ends' => (spec['ends'] || {}).keys, 'open' => !g.nil? && !src['closed'], 'op' => JNRRailing.tool.is_a?(EndTool) ? JNRRailing.tool.mode : nil, 'counts' => g ? JSON.parse(g.get_attribute(DICT, 'counts') || '{}') : {} }
+        'on_ramp' => src['kind'] == 'stair' && g && (r = PathEdit.host_of(model, g, spec)) && (r['ramp'] || r['form'] == 'ramp') ? true : false, 'top_end' => src['kind'] == 'stair' && g && (h = PathEdit.host_of(model, g, spec)) ? TopEnd.state(h, spec) : nil, 'cut_ends' => (spec['ends'] || {}).keys, 'open' => !g.nil? && !src['closed'], 'op' => JNRRailing.tool.is_a?(EndTool) ? JNRRailing.tool.mode : nil, 'counts' => g ? JSON.parse(g.get_attribute(DICT, 'counts') || '{}') : {} }
     end
 
     def place(model, g, spec)
@@ -115,6 +115,7 @@ module JNRRailing
       when 'ready' then @sent = nil
       when 'draw' then JNRRailing.start_draw
       when 'path' then JNRRailing.start_path
+      when 'alone', 'above' then focus(model, name)
       when 'help' then Native.help
       when 'flip' then flip(model)
       when 'match' then match(model)
@@ -162,6 +163,7 @@ module JNRRailing
       return past(model, key[-1], v) if %w[over_a over_b].include?(key)
       return on_surface(model, value ? true : false) if key == 'ground'
       return let_go_top(model) if key == 'ceil'
+      return top_end(model, value ? true : false) if key == 'onto'
       return post_at(model, key[-1], value ? true : false) if %w[post_a post_b post_c].include?(key)
       most = %w[lift aside].include?(key) && Kernel::LIMITS[key]
       return unless most && v && v >= most[0] && v <= most[1]
@@ -175,6 +177,23 @@ module JNRRailing
     def on_surface(model, on)
       g = target(model)
       g && edit(model, g, on ? 'Posts down to the surface' : 'Posts at the line') { |s| on ? s.reject { |k, _| k == 'ground' } : s.merge('ground' => false) }
+    end
+
+    # Ends on the last step, or on the upper floor.
+    def top_end(model, on)
+      g = target(model)
+      return unless g
+      host = PathEdit.host_of(model, g, Store.spec(g))
+      return if host.nil? || TopEnd.put(host, s = Store.spec(g), on) == s
+      edit(model, g, on ? 'Railing ends on the floor' : 'Railing ends on the last step') { |x| TopEnd.put(host, x, on) }
+    end
+
+    # What helps to see the line that is being changed.
+    def focus(model, name)
+      g = inside(model)
+      return unless g && PathEdit.editing?(g)
+      name == 'alone' ? JNRStairRailing::Focus.alone(model) : JNRStairRailing::Focus.above(model, JNRStairRailing::Focus.drawn(g))
+      model.active_view.invalidate
     end
 
     def let_go_top(model)
@@ -248,7 +267,7 @@ module JNRRailing
       stair && Store.railings(model).find { |r| r != g && (x = Store.spec(r))['source']['kind'] == 'stair' && x['source']['path'].nil? && x['source']['side'] != s['source']['side'] && Store.host(model, r, x) == stair }
     end
 
-    SAME = %w[type lift aside over posts].freeze unless const_defined?(:SAME, false)
+    SAME = %w[type lift aside over posts onto].freeze unless const_defined?(:SAME, false)
 
     # Its name when it is set another way than this one, or nil.
     def unlike(model, g)

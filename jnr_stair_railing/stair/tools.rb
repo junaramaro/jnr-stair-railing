@@ -71,7 +71,7 @@ module JNRStair
         type = Store.types(model)[d['type']]
         h = d['top'] - d['base']
         [{ 'type' => d['type'], 'height' => h, 'align' => d['align'], 'width' => d['width'],
-          'going' => d['going'] > 0 ? d['going'] : Kernel.calc_going(type, h) }, type]
+          'going' => d['going'] > 0 ? d['going'] : Kernel.calc_going(type, h), 'last' => d['last'] }, type]
       end
     end
 

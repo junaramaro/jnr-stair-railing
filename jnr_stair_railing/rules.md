@@ -2,9 +2,10 @@
 
 Every change is checked against this file before it is delivered.
 
-Version checked: 2.12.0, on 26 December 2026.
+Version checked: 2.13.0, on 28 December 2026.
 Checked by the script, the test suites and the live check (section 6), in separate test windows:
 
+- 2.13.0: the line of a railing on a stair or ramp lies flat while it is changed, and what is not moved stays as it was. Hide everything else and View from above. Last step at floor level for one stair, with its thickness and length. A railing can end on the upper floor. Checked by the script, the test suites and live in SketchUp 2020 and 2027
 - 2.12.0: Balusters up to a face, on one railing or saved as a new type. The railings on both sides of a stair line up, a button gives one the settings of the other, and balusters are no longer crowded beside a landing or post.
 - 2.11.1: rails in one piece draw every bar, not only the first, and a railing without any posts can be made. Found and fixed by the session that makes JNR Trim & Extend.
 - 2.11.0: a railing that ends at a face has its post in front of that face, and its balusters go on to it.
@@ -128,6 +129,10 @@ Think each command through for all of these people, every time.
 | D35 | The railings on both sides of a stair line up. A landing post stands as far back from the step as the railing is from the edge, which is where a corner post stands. Where one side has no room to slope up to a run, both sides change height in the post (`uneven` in `rail/kernel.rb`). This follows from the stair, not from the other railing. Match the other side copies type, offsets and posts, never trims. `pair_test.rb` | Tests, Live |
 | D36 | A baluster beside a run or a post never nearly touches its neighbour. No opening gets wider than asked for. `pair_test.rb` | Tests |
 | D26 | A path drawn on past the stair is built, and the panel says that there may be no floor under it | Tests |
+| D37 | The line of a railing on a stair or ramp lies flat while it is changed, at the height of the upper floor, over dashed guides of the stair. Only its place in plan counts. What was not moved keeps its place on the stair, so the rest of the railing stays the same. What is drawn on from the top stays on the upper floor, also back along the opening (`f` in a point of the path). A path that passes over itself, and a line the user drew, keep their heights. `sketch_test.rb` | Tests |
+| D38 | Hide everything else and View from above (`shared/focus.rb`) work while something is being changed. Both go back whichever way the user leaves, also in a file that was saved meanwhile | Tests |
+| D39 | Last step at floor level is a setting of one stair (`stair/last_step.rb`, `Kernel.tail`). The type only says how a new stair starts. The step is made as one more landing, so it joins, hides its seams and gets ground edges like any landing. A stair of an older version keeps what its type said. `last_step_test.rb` | Tests |
+| D40 | A railing ends on the last step or one step further on the upper floor (`rail/top_end.rb`). A level part at the top that is shorter than 450 mm has one post | Tests |
 | D19 | Where parts of a stair touch and make one flat surface, the line between them is hidden (`seams.rb`). The parts stay separate, whole solids. Lines where the material or the direction changes stay | Tests, Live |
 | D20 | Every riser is one whole face, the last one below a landing too, whatever the slab thickness. Parts leave no slot between them and never overlap | Tests, Live |
 | D21 | A steel or wood stair stays inside the width of the stair. Its parts are whole solids that touch and never overlap, on straight, L and U stairs. At odd angles a small overlap of supports is allowed | Tests, Live |
@@ -159,6 +164,10 @@ Do not rename or remove these. Adding is fine. (Script: C1)
 | `id` of each run in `host` | `JNR_Stair` | Railings |
 | `beside` in `host` (mm a stringer takes on the left and right) | `JNR_Stair`, steel and wood stairs only | Railings |
 | `editing` | `JNR_Stair` or `JNR_Railing`, while the line or faces are open. Its parts are hidden until it is closed | Both sides, Trim & Extend |
+| `last` in `spec` (`on`, `t`, `len`) | `JNR_Stair` | Stairs. In `host` the last run simply is that much longer |
+| `onto` in `spec` | `JNR_Railing`: ends on the upper floor | Railings |
+| `flat` | `JNR_Railing`, beside `editing`: the height of a line that lies flat | Railings |
+| `away` | `JNR_StairRailing`, on the model while other things are hidden | Both sides |
 | `source.line` (ids of drawn edges) | `JNR_Railing` | Railings |
 | Names in `Slab.lines` | In `edge` | Slab edges |
 | Tags `JNR-Stairs`, `JNR-Railings`, `JNR-Slab edges` | Model | The user |
