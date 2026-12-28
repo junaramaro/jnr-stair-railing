@@ -79,6 +79,15 @@ module JNRStairRailingRules
     check 'K1', 'profiles work the same on both sides', profile_of('stair') == profile_of('rail') ? nil : 'stair/profile.rb and rail/profile.rb differ outside their starting shapes'
     check 'K2', 'no name is used twice on one page of the panel', panel_names
     check 'K3', 'rules.md and the help are for this version', [("rules.md says #{@rules[/Version checked: ([\d.]+)/, 1].inspect}" unless @rules.include?("Version checked: #{@version}")), ('help.html' unless @web['help.html'].to_s.include?("Version #{@version}"))]
+    check 'K4', 'the help names every command', unnamed
+  end
+
+  # Commands on the toolbar and the menu that the help does not mention.
+  def unnamed
+    text = @code.find { |f, _| f.end_with?('commands.rb') }.to_a.last.to_s
+    names = text.scan(/(?:command|add_item)\('([^']+)'/).flatten + text.scan(/=> '([A-Z][a-z]+ [a-z][^']+)'/).flatten
+    return 'no commands found' if names.length < 20
+    names.uniq.reject { |n| @web['help.html'].to_s.include?(n) }
   end
 
   def broken?(file, text)

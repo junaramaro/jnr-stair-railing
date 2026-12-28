@@ -2,9 +2,10 @@
 
 Every change is checked against this file before it is delivered.
 
-Version checked: 2.18.0, on 28 December 2026.
+Version checked: 2.18.1, on 28 December 2026.
 Checked by the script, the test suites and the live check (section 6), in separate test windows:
 
+- 2.18.1: the help names every command, and the script checks that. Nothing else changed since 2.18.0
 - 2.18.0: a handrail can go straight on, turn down or return to the post, with handles to drag. The type also holds the top end and the height of a railing. Every change on one railing says so, goes back with one click, and can become a new type. Checked by the script, the test suites and live in SketchUp 2020 and 2027
 - 2.17.1: a railing line of the user's own on a winding stair goes along when the stair changes, and a corner of two steps can come first. Checked by the script, the test suites and live in SketchUp 2020 and 2027
 - 2.17.0: one smooth underside for winding stairs, a railing that goes straight from corner to corner on them, handles to drag their size and turn, and sizes in the units of the model. Checked by the script, the test suites and live in SketchUp 2020 and 2027
@@ -81,7 +82,7 @@ Think each command through for all of these people, every time.
 | F4 | Every solid is really solid, with no stray pieces, folds or rails that run too far | Tests, Live |
 | F5 | Every refusal says in plain words what is wrong and what to do about it | Script, Eye |
 | F6 | An undo while a tool is open does not close the tool | Script |
-| F7 | No button without its picture, and no command that does nothing | Script, Tests |
+| F7 | No button without its picture, no command that does nothing, and none that the help leaves out | Script, Tests |
 | F8 | An older separate JNR Stair or JNR Railing can not run at the same time | Script, Tests |
 | F9 | It copes with nonsense: wrong numbers, wrong clicks, double presses, copies, locked, scaled and mirrored groups, files saved half way | Tests |
 | F10 | What SketchUp hands back is checked. A new group is made with `JNRStairRailing.new_group` | Script, Tests |
