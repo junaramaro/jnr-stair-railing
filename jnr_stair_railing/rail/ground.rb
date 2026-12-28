@@ -22,7 +22,7 @@ module JNRRailing
       return layout unless tr || face
       steps = face && host ? Trace.parts(host).reject { |q| q['u'] && q['u'].any? { |v| v.abs > 1e5 } } : []
       layout['stood'] = 0
-      down = DOWN + [spec['lift'].to_f, 0].max
+      down = DOWN + [spec['lift'].to_f + type['lift'].to_f, 0].max
       feet = layout['posts'].map { |v| [v, sizes[type['post']['shape']]] }
       bars = type['bal']['on'] == 'floor' && layout['bars'].length <= MOST ? layout['bars'] : []
       feet += bars.map { |v| [v, sizes[(p = type['bal']['parts'][v['part']])['shape'] || p['comp']], p['comp']] }

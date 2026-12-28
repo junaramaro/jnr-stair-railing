@@ -50,7 +50,7 @@ module JNRRailing
         off = lambda { |i| skip.include?(i) }
       else
         host = host_of(model, g, spec)
-        path = marks(host, src, skip, TopEnd.more(host, spec))
+        path = marks(host, src, skip, TopEnd.more(host, spec, Store.type_of(model, g, spec)))
         pts = path.map { |a| p, pos = Trace.place(host, a); p + [height(host, p, pos)] }
         off = lambda { |i| path[i]['x'] }
       end
@@ -71,7 +71,7 @@ module JNRRailing
       return [lines(model, g, spec), nil] if spec['source']['kind'] == 'path'
       host = host_of(model, g, spec)
       z = level(host)
-      path = marks(host, spec['source'], spec['skip'] || [], TopEnd.more(host, spec))
+      path = marks(host, spec['source'], spec['skip'] || [], TopEnd.more(host, spec, Store.type_of(model, g, spec)))
       pts = path.map { |a| Trace.place(host, a)[0] }
       gone = path.map { |a| a['x'] ? true : false }
       zs = heights(pts, gone, z)
@@ -132,7 +132,7 @@ module JNRRailing
 
     # How high the line lies over each part of the stair: { place of the part in walking order => height }
     def above(model, g, spec, host, z)
-      path = marks(host, spec['source'], spec['skip'] || [], TopEnd.more(host, spec)).map { |a| Trace.place(host, a) + [a['x'] ? true : false] }
+      path = marks(host, spec['source'], spec['skip'] || [], TopEnd.more(host, spec, Store.type_of(model, g, spec))).map { |a| Trace.place(host, a) + [a['x'] ? true : false] }
       zs = heights(path.map(&:first), path.map(&:last), z)
       out = {}
       zs.each_with_index { |h, i| (path[i][1]..path[i + 1][1]).each { |k| out[k] ||= h } }
@@ -329,7 +329,7 @@ module JNRRailing
     def renew(model, g, spec, list, z = nil)
       src = spec['source'].reject { |k, _| k == 'line' }
       host = src['kind'] == 'path' ? nil : host_of(model, g, spec)
-      old = host ? marks(host, src, spec['skip'] || [], TopEnd.more(host, spec)) : nil
+      old = host ? marks(host, src, spec['skip'] || [], TopEnd.more(host, spec, Store.type_of(model, g, spec))) : nil
       line = host ? old.map { |a| p, pos = Trace.place(host, a); p + [z || height(host, p, pos)] } : src['pts'].map { |p| p.map(&:to_f) }
       legs = z && heights(line.map { |p| p[0, 2] }, old.map { |a| a['x'] ? true : false }, z)
       # The same with the short upright lines, to see how far along it something is.
@@ -355,7 +355,8 @@ module JNRRailing
         end
       end
       # Opened and closed again, or put back on the edge: it is an ordinary railing on that side.
-      return spec.merge('skip' => [], 'source' => src.reject { |k, _| k == 'path' }) if host['steps'] && src['path'] && !spec['onto'] && Carry.edge?(host, src['side'], path)
+      bare = spec.merge('source' => src.reject { |k, _| k == 'path' })
+      return bare.merge('skip' => []) if host['steps'] && src['path'] && TopEnd.more(host, bare, Store.type_of(model, g, spec)).zero? && Carry.edge?(host, src['side'], path)
       # The path has its own end now.
       spec.reject { |k, _| k == 'onto' }.merge('skip' => [], 'source' => src.merge('path' => path))
     end

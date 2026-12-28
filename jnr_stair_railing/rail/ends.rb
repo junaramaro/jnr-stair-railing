@@ -10,15 +10,16 @@ module JNRRailing
       h = %w[ends cuts joins].map { |k| [k, spec[k]] }.reject { |_, v| v.nil? || v.empty? }.to_h
       %w[lift aside].each { |k| h[k] = spec[k].to_f unless spec[k].to_f.zero? }
       h['posts'] = spec['posts'] if spec['posts'].is_a?(Hash) && spec['posts'].any?
+      h['tip'] = spec['tip'] if spec['tip'].is_a?(Hash) && spec['tip'].any?
       h['over'] = spec['over'] if spec['over'].is_a?(Hash) && spec['over'].any?
       h
     end
 
-    def any?(spec) !more(spec.merge('lift' => 0, 'aside' => 0, 'over' => nil, 'posts' => nil)).empty? end
+    def any?(spec) !more(spec.merge('lift' => 0, 'aside' => 0, 'over' => nil, 'tip' => nil, 'posts' => nil)).empty? end
 
     # A railing whose start (a) or end (b) goes somewhere else: what was set for that end is forgotten.
     def without(spec, q)
-      %w[ends over posts].select { |k| (spec[k] || {}).key?(q) }.inject(spec) { |s, k| s.merge(k => s[k].reject { |x, _| x == q }) }
+      %w[ends over tip posts].select { |k| (spec[k] || {}).key?(q) }.inject(spec) { |s, k| s.merge(k => s[k].reject { |x, _| x == q }) }
     end
 
     # Taking them all off.

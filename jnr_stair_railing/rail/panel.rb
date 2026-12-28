@@ -73,7 +73,7 @@ module JNRRailing
         'selected' => g ? (g.name.empty? ? 'Railing' : g.name) : nil, 'on_stair' => src['kind'] == 'stair', 'skip' => (spec['skip'] || []).any? || !src['path'].nil?, 'changed' => !src['path'].nil?,
         'notes' => JNRStairRailing::Notes.state(g), 'any' => !g.nil? || list.any?, 'where' => g ? place(model, g, spec) : '', 'lift' => spec['lift'].to_f.round(3), 'aside' => spec['aside'].to_f.round(3), 'trimmed' => !g.nil? && Ends.any?(spec), 'over_a' => ((spec['over'] || {})['a'] || type['ext']).to_f, 'over_b' => ((spec['over'] || {})['b'] || type['ext_end']).to_f,
         'post_a' => end_post(spec, type, 'a'), 'post_b' => end_post(spec, type, 'b'), 'post_c' => end_post(spec, type, 'c'), 'ground' => spec['ground'] != false, 'picked' => !Ground.picked(spec).nil?, 'reached' => !Reach.picked(spec).nil?, 'unlike' => unlike(model, g),
-        'on_ramp' => src['kind'] == 'stair' && g && (r = PathEdit.host_of(model, g, spec)) && (r['ramp'] || r['form'] == 'ramp') ? true : false, 'top_end' => src['kind'] == 'stair' && g && (h = PathEdit.host_of(model, g, spec)) ? TopEnd.state(h, spec) : nil, 'cut_ends' => (spec['ends'] || {}).keys, 'open' => !g.nil? && !src['closed'], 'op' => JNRRailing.tool.is_a?(EndTool) ? JNRRailing.tool.mode : nil, 'counts' => g ? JSON.parse(g.get_attribute(DICT, 'counts') || '{}') : {} }
+        'on_ramp' => src['kind'] == 'stair' && g && (r = PathEdit.host_of(model, g, spec)) && (r['ramp'] || r['form'] == 'ramp') ? true : false, 'top_end' => src['kind'] == 'stair' && g && (h = PathEdit.host_of(model, g, spec)) ? TopEnd.state(h, spec, type) : nil, 'top_own' => !spec['onto'].nil?, 'tip_a' => tip_of(spec, type, 'a'), 'tip_b' => tip_of(spec, type, 'b'), 'own' => own?(spec), 'tips' => JNRRailing.tool.is_a?(TipTool), 'cut_ends' => (spec['ends'] || {}).keys, 'open' => !g.nil? && !src['closed'], 'op' => JNRRailing.tool.is_a?(EndTool) ? JNRRailing.tool.mode : nil, 'counts' => g ? JSON.parse(g.get_attribute(DICT, 'counts') || '{}') : {} }
     end
 
     def place(model, g, spec)
@@ -120,6 +120,9 @@ module JNRRailing
       when 'note' then JNRStairRailing::Notes.set(target(model), data['key'].to_s, data['value'])
       when 'flip' then flip(model)
       when 'match' then match(model)
+      when 'tips' then JNRRailing.start_tips
+      when 'own_type' then own_type(model)
+      when 'like_type' then like_type(model, data)
       when 'shift' then shift(model, data['key'].to_s, data['value'])
       when 'ends' then start_ends(model, data.to_s)
       when 'ends_off' then (g = target(model)) && edit(model, g, 'Remove trims and cuts') { |s| Ends.bare(s) }
@@ -162,6 +165,7 @@ module JNRRailing
       v = Float(value) rescue nil
       return say('Select one railing for this.') if picks(model).length > 1
       return past(model, key[-1], v) if %w[over_a over_b].include?(key)
+      return tip(model, key[-1], value.to_s) if %w[tip_a tip_b].include?(key)
       return on_surface(model, value ? true : false) if key == 'ground'
       return let_go_top(model) if key == 'ceil'
       return top_end(model, value ? true : false) if key == 'onto'
@@ -185,8 +189,8 @@ module JNRRailing
       g = target(model)
       return unless g
       host = PathEdit.host_of(model, g, Store.spec(g))
-      return if host.nil? || TopEnd.put(host, s = Store.spec(g), on) == s
-      edit(model, g, on ? 'Railing ends on the floor' : 'Railing ends on the last step') { |x| TopEnd.put(host, x, on) }
+      return if host.nil? || TopEnd.put(host, s = Store.spec(g), on, type = Store.type_of(model, g, s)) == s
+      edit(model, g, on ? 'Railing ends on the floor' : 'Railing ends on the last step') { |x| TopEnd.put(host, x, on, type) }
     end
 
     # What helps to see the line that is being changed.
@@ -231,6 +235,92 @@ module JNRRailing
 
     def may_redraw?(list) Ends.ask(list) end
 
+    TIP = 300.0 # mm, for a handrail that had no length past its post yet
+
+    # How the handrail ends: 'none' stops it at the post, the others are in Kernel::TIPS.
+    def tip_of(spec, type, q)
+      long = ((spec['over'] || {})[q] || type[q == 'a' ? 'ext' : 'ext_end']).to_f
+      long < 0.01 ? 'none' : (spec['tip'] || {})[q] || type["tip_#{q}"]
+    end
+
+    def tip(model, q, way)
+      g = target(model)
+      return unless g && (way == 'none' || Kernel::TIPS.include?(way))
+      type = Store.type_of(model, g, Store.spec(g))
+      edit(model, g, 'Handrail end') { |s| with_tip(s, type, q, way == 'none' ? 0.0 : [past_of(s, type, q), 0.0].max.zero? ? TIP : past_of(s, type, q), way == 'none' ? nil : way) }
+    end
+
+    def past_of(spec, type, q) ((spec['over'] || {})[q] || type[q == 'a' ? 'ext' : 'ext_end']).to_f end
+
+    # A railing's record with this length and shape at one end. What the type says anyway is left out. way: nil keeps it.
+    def with_tip(spec, type, q, long, way = nil)
+      own = { 'over' => long && (long - type[q == 'a' ? 'ext' : 'ext_end'].to_f).abs > 0.001 ? long : nil }
+      own['tip'] = way == type["tip_#{q}"] ? nil : way if way
+      own.inject(spec) do |s, (k, v)|
+        h = (s[k] || {}).reject { |x, _| x == q }
+        h[q] = v unless v.nil?
+        h.empty? ? s.reject { |x, _| x == k } : s.merge(k => h)
+      end
+    end
+
+    OWN = %w[over tip posts onto lift aside].freeze unless const_defined?(:OWN, false)
+
+    # Whether this railing differs from its type in anything a type can hold.
+    def own?(spec) OWN.any? { |k| v = spec[k]; !(v.nil? || v == {} || v == 0) } end
+
+    # Back to what the type says, for one thing or for all of them.
+    def like_type(model, key)
+      g = target(model)
+      return unless g
+      edit(model, g, 'As in the type') do |s|
+        next OWN.inject(s) { |x, k| x.reject { |y, _| y == k } } if key.nil? || key == 'all'
+        name, q = key.to_s.split('_')
+        next s.reject { |k, _| k == name } unless q
+        # The length of the handrail and the way it ends are one thing for whoever looks at it.
+        (name == 'over' ? %w[over tip] : [{ 'post' => 'posts' }.fetch(name, name)]).inject(s) do |x, k|
+          h = (x[k] || {}).reject { |y, _| y == q }
+          h.empty? ? x.reject { |y, _| y == k } : x.merge(k => h)
+        end
+      end
+    end
+
+    # The type as this one railing is now.
+    def as_built(type, spec)
+      t = JSON.parse(JSON.generate(type))
+      over, tip, posts = %w[over tip posts].map { |k| spec[k] || {} }
+      { 'a' => %w[ext tip_a first], 'b' => %w[ext_end tip_b last] }.each do |q, (long, way, post)|
+        t[long] = over[q].to_f if over.key?(q)
+        t[way] = tip[q] if tip.key?(q)
+        t['post'][post] = posts[q] if posts.key?(q)
+      end
+      t['post'] = t['post'].merge('corners' => posts['c'], 'slopes' => posts['c'] && t['post']['slopes']) if posts.key?('c')
+      t['lift'] = t['lift'].to_f + spec['lift'].to_f
+      t['offset'] = t['offset'].to_f + spec['aside'].to_f
+      t['top'] = spec['onto'] ? 'floor' : 'step' unless spec['onto'].nil?
+      Kernel.clean_type(t)
+    end
+
+    # Makes a type of one railing with its own changes. It looks the same afterwards, and others can use the type.
+    def own_type(model)
+      g = target(model)
+      return say('Select one railing first. Its own changes become part of the new type.') unless g
+      spec = Store.spec(g)
+      return new_type(model) unless own?(spec)
+      return unless Ends.ask([g])
+      types = Store.types(model)
+      name = next_name(types, spec['type'])
+      type = as_built(Store.type_of(model, g, spec), spec)
+      leave(model)
+      done = operation(model, 'New type from a railing') do
+        Store.save_types(model, types.merge(name => type))
+        Builder.build(g, OWN.inject(spec) { |s, k| s.reject { |x, _| x == k } }.merge('type' => name), type)
+        true
+      end
+      return unless done
+      @name_next = true
+      say("New type: #{name}. It holds the changes of #{named([g])}, and can be chosen for any railing.")
+    end
+
     # How far the top rail of one railing goes past its start (a) or end (b). The number of the type means: follow it.
     def past(model, q, v)
       g = target(model)
@@ -268,7 +358,7 @@ module JNRRailing
       stair && Store.railings(model).find { |r| r != g && (x = Store.spec(r))['source']['kind'] == 'stair' && x['source']['path'].nil? && x['source']['side'] != s['source']['side'] && Store.host(model, r, x) == stair }
     end
 
-    SAME = %w[type lift aside over posts onto].freeze unless const_defined?(:SAME, false)
+    SAME = %w[type lift aside over tip posts onto].freeze unless const_defined?(:SAME, false)
 
     # Its name when it is set another way than this one, or nil.
     def unlike(model, g)

@@ -17,20 +17,20 @@ module JNRRailing
     end
 
     # Path, closed?, and which way the offset goes. All in the railing's own axes.
-    def path(model, group, spec)
+    def path(model, group, spec, type = nil)
       src = spec['source']
       if src['kind'] == 'stair'
         stair = Store.host(model, group, spec)
         host = stair ? JSON.parse(stair.get_attribute(STAIR, 'host')) : src['copy']
         raise 'The stair for this railing is missing.' unless host
-        segs = src['path'] ? Trace.legs(host, src['path']) : Kernel.stair_path(host, src['side'], TopEnd.more(host, spec))
+        segs = src['path'] ? Trace.legs(host, src['path']) : Kernel.stair_path(host, src['side'], TopEnd.more(host, spec, type || Store.type_of(model, group, spec)))
         return [segs, false, src['side'] == 'left' ? -1 : 1, stair, host]
       end
       [Kernel.drawn_path(src['pts'], src['closed']), src['closed'] ? true : false, src['flip'] ? -1 : 1, nil, nil]
     end
 
     def lay(model, group, spec, type)
-      segs, closed, sign, stair, host = path(model, group, spec)
+      segs, closed, sign, stair, host = path(model, group, spec, type)
       segs = Trace.drape(host, segs, (type['offset'] + spec['aside'].to_f) * sign) if spec['source']['path']
       sizes = Store.sizes(model, type)
       more = Ends.more(spec)

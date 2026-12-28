@@ -8,16 +8,18 @@ module JNRRailing
     RAIL = { 'shape' => 'Rail round 42', 'h' => 900.0, 'off' => 0.0, 'n' => 1, 'step' => 120.0, 'mat' => '' }.freeze
     TYPE = {
       'v' => 1, 'offset' => 60.0, 'drop' => 0.0, 'ext' => 0.0, 'join' => 'auto', 'corner' => 'one',
+      'tip_a' => 'straight', 'tip_b' => 'straight', 'tip_down' => 150.0, 'lift' => 0.0, 'top' => 'step',
       'rails' => [RAIL],
       'bal' => { 'mode' => 'none', 'count' => 2, 'space' => 120.0, 'on' => 'floor', 'lo' => 0.0, 'to' => 'top', 'hi' => 0.0, 'parts' => [{ 'shape' => 'Bar round 16' }], 'mat' => '' },
       'post' => { 'shape' => 'Post round 48', 'ends' => true, 'corners' => true, 'slopes' => true, 'max' => 1500.0, 'up' => 0.0, 'stand' => 'land', 'mat' => '' },
       'fill' => { 'kind' => 'none', 't' => 10.0, 'gap' => 40.0, 'low' => 80.0, 'high' => 60.0, 'comp' => '', 'mat' => '' }
     }.freeze
-    LIMITS = { 'offset' => [-500, 2000], 'drop' => [0, 2000], 'ext' => [0, 1000], 'ext_end' => [0, 1000], 'h' => [20, 3000], 'off' => [-500, 500], 'n' => [1, 40],
+    LIMITS = { 'offset' => [-500, 2000], 'drop' => [0, 2000], 'ext' => [0, 1000], 'ext_end' => [0, 1000], 'tip_down' => [80, 1000], 'h' => [20, 3000], 'off' => [-500, 500], 'n' => [1, 40],
                'step' => [10, 1000], 'count' => [1, 8], 'space' => [30, 5000], 'max' => [0, 10_000], 'up' => [-500, 1000], 't' => [2, 200],
                'gap' => [0, 500], 'low' => [0, 2000], 'high' => [0, 2000], 'lo' => [-2000, 2000], 'hi' => [-2000, 2000], 'lift' => [-10_000, 10_000], 'aside' => [-2000, 2000] }.freeze
     RAILS = (1..30).map(&:to_s).freeze # a rail by its place in the list, counted from 1
-    CHOICE = { 'join' => %w[auto vertical], 'corner' => %w[one mitre square], 'mode' => %w[none tread space], 'on' => %w[floor rail] + RAILS, 'to' => %w[top] + RAILS, 'kind' => %w[none panel comp], 'stand' => %w[land step edge] }.freeze
+    TIPS = %w[straight down post].freeze # how the handrail ends past its last post
+    CHOICE = { 'tip_a' => TIPS, 'tip_b' => TIPS, 'top' => %w[step floor], 'join' => %w[auto vertical], 'corner' => %w[one mitre square], 'mode' => %w[none tread space], 'on' => %w[floor rail] + RAILS, 'to' => %w[top] + RAILS, 'kind' => %w[none panel comp], 'stand' => %w[land step edge] }.freeze
     SHORT = 450.0 # two posts closer than this at the top of a stair stand in each other's way
     MAX_PARTS = 5000
     CURVE = 25.0 # a turn up to this many degrees is part of a curve, and is never cut
@@ -59,7 +61,7 @@ module JNRRailing
     def clean_type(h)
       h = {} unless h.is_a?(Hash)
       t = TYPE.merge(h)
-      %w[offset drop ext join corner].each { |k| t[k] = tidy_value(k, t[k], TYPE[k]) }
+      %w[offset drop ext join corner tip_a tip_b tip_down lift top].each { |k| t[k] = tidy_value(k, t[k], TYPE[k]) }
       # Before 2.8 both ends had one number.
       t['ext_end'] = tidy_value('ext_end', h.key?('ext_end') ? h['ext_end'] : t['ext'], 0.0)
       t['rails'] = (t['rails'].is_a?(Array) ? t['rails'] : []).first(30).map { |r| tidy_part(r, RAIL) }
@@ -465,7 +467,7 @@ module JNRRailing
       end
       # A path laid over a stair by Trace has its offset already.
       off = segs.any? { |s| s['laid'] } ? 0.0 : (type['offset'] + more['aside'].to_f) * sign
-      segs = lift(segs, more['lift'].to_f)
+      segs = lift(segs, more['lift'].to_f + type['lift'].to_f)
       list = pieces(segs, off, closed)
       raise 'The path is too short for this railing.' if list.empty?
       marks = { cuts: spots(list, more['cuts']), joins: (more['joins'] || []).map { |i| c = list.find { |x| x[:seg] == i }; c && c[:p] }.compact }
@@ -488,6 +490,8 @@ module JNRRailing
       posted = [['a', 'first'], ['b', 'last']].map { |q, k| own.key?(q) ? own[q] : type['post'].fetch(k, type['post']['ends']) }
       over = more['over'] || {}
       past = [over['a'] || type['ext'], over['b'] || type['ext_end'] || type['ext']].map(&:to_f)
+      tips = closed ? {} : tips(type, more, past, posted, ends, sizes)
+      %w[a b].each_with_index { |q, i| past[i] = [past[i], tips[q][:least]].max if tips[q] }
       before = chains
       chains = chains.each_with_index.map { |ch, i| stand(out, ch, closed, type, sizes, free, [i.zero? && ends['a'], i == chains.length - 1 && ends['b']], later,
                                                        [i.zero? ? posted[0] : posted.any?, i == chains.length - 1 ? posted[1] : posted.any?],
@@ -496,7 +500,11 @@ module JNRRailing
       inner = before.flat_map { |a| a.drop(1) }.map { |c| [c.object_id, true] }.to_h
       out['list'] = list.reject { |c| inner[c.object_id] }.flat_map { |c| swap[c.object_id] || [c] }
       type['rails'].each_with_index do |r, i|
-        r['n'].times { |k| rail(out, chains, closed, past, r, i, r['h'] + k * r['step'], sign, (sizes[r['shape']] || [40.0, 40.0]), ends) }
+        r['n'].times do |k|
+          # Only the highest one turns down. One of the same kind under it would be in the way, so it stops at the post.
+          high = k == r['n'] - 1
+          rail(out, chains, closed, past.each_with_index.map { |v, q| high || !tips[%w[a b][q]] ? v : 0.0 }, r, i, r['h'] + k * r['step'], sign, (sizes[r['shape']] || [40.0, 40.0]), ends, i.zero? && high ? tips : {})
+        end
       end
       out['rails'] = out['rails'].flat_map { |l| divide(l, marks, type['corner'], (sizes[type['rails'][l['rail']]['shape']] || [40.0, 40.0])[0] / 2) }
       out['rails'] = out['rails'].flat_map { |l| part_in_posts(l, out['posts'], sizes[type['post']['shape']], sizes[type['rails'][l['rail']]['shape']]) }
@@ -505,6 +513,39 @@ module JNRRailing
       n = out['posts'].length + out['bars'].length + out['panels'].length
       raise "This railing would need #{n} pieces. Use a wider spacing or a shorter path." if n > MAX_PARTS
       out
+    end
+
+    # How each end of the handrail goes down: { 'a' => { way:, down:, least: } }. least: how far past the post it has
+    # to go for that. Without a post there is nothing to go back to, so it only turns down.
+    def tips(type, more, past, posted, ends, sizes)
+      _, tall = sizes[(type['rails'][0] || {})['shape']] || [40.0, 40.0]
+      post = type['post']['shape'].empty? ? 0.0 : (sizes[type['post']['shape']] || [40.0, 40.0])[1]
+      %w[a b].each_with_index.map do |q, i|
+        way = (more['tip'] || {})[q] || type["tip_#{q}"]
+        next if way == 'straight' || past[i] < 0.01 || ends[q]
+        way = 'down' if post.zero? || !posted[i]
+        [q, { way: way, down: [type['tip_down'], tall * 2 + 20].max, least: post / 2 + tall * 2 + 10 }]
+      end.compact.to_h
+    end
+
+    # The pieces of a handrail end that turns down: an upright one, and one back to the post. The top line of the rail
+    # is on the outside of both bends. e: the end of the rail, d: the way it goes there, home: the place of the post.
+    def turn_down(out, e, d, home, tip, index, off, tall)
+      low = add(e, [0.0, 0.0, -1.0], tip[:down])
+      back = tip[:way] == 'post'
+      out['drops'] << { 'rail' => index, 'p' => plan(e), 'z0' => low[2], 'z1' => e[2], 'd' => d, 'off' => off, 'pts' => [e, low], 'way' => d,
+                        'n0' => unit([d[0], d[1], -1.0]), 'n1' => back ? unit([-d[0], -d[1], -1.0]) : nil, 'closed' => false }
+      out['length'] += tip[:down]
+      return unless back
+      from = add(plan(e), d, -tall) + [low[2] + tall]
+      # A post that was moved to stand on the step is not right at the end of the line. The rail goes to its middle.
+      post = out['posts'].map { |v| v['p'] }.min_by { |v| len(sub(v, home)) }
+      home = add(home, d, dot(sub(post, home), d)) if post && len(sub(post, home)) < 200
+      to = home + [from[2]]
+      long = len(sub(to, from))
+      out['drops'] << { 'rail' => index, 'p' => home, 'z0' => 0.0, 'z1' => long, 'd' => [-d[0], -d[1]], 'off' => -off, 'pts' => [from, to], 'way' => nil,
+                        'n0' => unit([-d[0], -d[1], -1.0]), 'n1' => nil, 'closed' => false }
+      out['length'] += long
     end
 
     # Whether a type has posts at corners or at landings, which often stand at the same place.
@@ -645,7 +686,7 @@ module JNRRailing
     end
 
     # Splits a rail wherever one straight extrusion cannot turn cleanly into the next.
-    def rail(out, chains, closed, past, r, index, h, sign, size, ends = {})
+    def rail(out, chains, closed, past, r, index, h, sign, size, ends = {}, tips = {})
       wide_, tall = size
       chains.each_with_index do |ch, nth|
         first = nth.zero? ? ends['a'] : nil
@@ -708,6 +749,12 @@ module JNRRailing
           b = lines[-1]['pts']
           a.unshift(add(plan(a[0]), ch[0][:d], -past[0]) + [a[0][2]]) unless first || nth > 0 || past[0] < 0.01
           b.push(add(plan(b[-1]), ch[-1][:d], past[1]) + [b[-1][2]]) unless final || nth < chains.length - 1 || past[1] < 0.01
+          [['a', 0, a, 'n0', first || nth > 0], ['b', -1, b, 'n1', final || nth < chains.length - 1]].each do |q, k, l, n, held|
+            next if held || tips[q].nil?
+            d = k.zero? ? ch[0][:d].map(&:-@) : ch[-1][:d]
+            turn_down(out, l[k], d, plan(l[k.zero? ? 1 : -2]), tips[q], index, r['off'] * sign * (k.zero? ? -1 : 1), tall)
+            lines[k][n] = unit([d[0], d[1], -1.0])
+          end
         end
         stop(lines[0], 0, first) if first && lines.any?
         stop(lines[-1], -1, final) if final && lines.any?

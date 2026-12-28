@@ -126,6 +126,14 @@ Sizes are shown and typed in the units of the model, also in feet and inches.
 
 ![The same stair with four railing types: timber balusters, steel posts and cables, glass panels and flat bar](docs/images/railing-types.png)
 
+The handrail can stop at the post, go on straight, turn down or return to the post, at the bottom and at the
+top. Pick it in the panel, or drag the ends in the model:
+
+![Four handrail ends: stops at the post, goes on straight, turns down, returns to the post](docs/images/handrail-ends.jpg)
+
+What you change on one railing stays with that railing, and one click takes it back to its type. **Save as new
+type** makes a type of it for other railings.
+
 These four are there to start with. Duplicate one and change what you like:
 
 ![A railing from the front and the side with rail height, baluster spacing, space between posts, rise above the top rail and distance in from the edge marked](docs/images/railing-type.png)
@@ -161,7 +169,7 @@ End a railing on a wall and it follows that wall when it moves:
 
 ## Install
 
-1. Download `dist/jnr_stair_railing_2.17.1.rbz`.
+1. Download `dist/jnr_stair_railing_2.18.0.rbz`.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > JNR Stair and Railing**.
 

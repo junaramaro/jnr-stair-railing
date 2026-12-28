@@ -6,7 +6,7 @@ module JNRRailing
   %w[native library window common focus update types notes ifc pack].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
   Native = JNRStairRailing::Native unless const_defined?(:Native, false)
   PickTool = JNRStairRailing::PickTool unless const_defined?(:PickTool, false)
-  %w[kernel trace carry profile library store ends top_end ground reach builder line_link path_edit tools end_tool panel].each { |f| require File.join(ROOT, "#{f}.rb") }
+  %w[kernel trace carry profile library store ends top_end ground reach builder line_link path_edit tools end_tool tip_tool panel].each { |f| require File.join(ROOT, "#{f}.rb") }
 
   class << self
     include JNRStairRailing::Common
@@ -144,6 +144,15 @@ module JNRRailing
       with_railing('Click the railing to change. A double-click with the Select tool does the same.') { |g| PathEdit.open(g) }
     end
 
+    # Handles at both ends of the handrail, to make it longer or shorter there.
+    def start_tips
+      with_railing('Click the railing whose handrail should get longer or shorter.') do |g|
+        Panel.leave(g.model)
+        next Panel.say('This railing goes round in a closed line, so its handrail has no ends.') if Store.spec(g)['source']['closed']
+        g.model.select_tool(TipTool.new(g))
+      end
+    end
+
     # Makes every stair and railing again as this version would. One undo step. Rails changed by hand,
     # what is open, and railings that have lost their stair are left alone.
     def rebuild_all(model = Sketchup.active_model)
@@ -238,7 +247,8 @@ module JNRRailing
           path = Trace.adopt(s['source']['path'], s['source']['copy'], host)
           src = s['source'].merge('path' => path, 'copy' => host)
           # Nothing but the edge of the stair: it needs no line of its own.
-          src = src.reject { |k, _| k == 'path' } if host['steps'] && s['onto'].nil? && Carry.edge?(host, src['side'], path)
+          bare = src.reject { |k, _| k == 'path' }
+          src = bare if host['steps'] && TopEnd.more(host, s.merge('source' => bare), Store.type_of(model, g, s)).zero? && Carry.edge?(host, src['side'], path)
           g.set_attribute(DICT, 'spec', JSON.generate(s.merge('source' => src))) unless src['path'] == s['source']['path']
         end)
       end
@@ -413,6 +423,8 @@ module JNRRailing
         m.add_item('Edit railing path') { start_path }
         m.add_item(Store.spec(g)['source']['kind'] == 'stair' ? 'Switch to the other side' : 'Flip to the other side of the line') { Panel.act('flip', nil) }
         Native.type_menu(m, Store.types(model).keys, Store.spec(g)['type']) { |n| Panel.use_type(model, n) }
+        m.add_item('Drag the ends of the handrail') { start_tips }
+        m.add_item('Save this railing as a new type') { Panel.act('own_type', nil) }
         sub = m.add_submenu('Rails')
         EndTool::MODES.each { |k, v| sub.add_item(v) { Panel.start_ends(model, k) } }
         m.add_item('Railing sizes and materials') { Panel.show }

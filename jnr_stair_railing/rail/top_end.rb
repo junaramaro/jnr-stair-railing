@@ -1,6 +1,6 @@
 module JNRRailing
   # Where a railing on a stair ends at the top: on the last step, as the stair does, or one step further, level on
-  # the upper floor. In its record 'onto' => true is the second. A stair that makes its last step itself has that
+  # the upper floor. The type says which with 'top', and 'onto' => true or false in a railing's own record goes before that. A stair that makes its last step itself has that
   # level part already. A path that was changed by hand holds its own end, so there the end of the path moves.
   module TopEnd
     K = Kernel
@@ -18,8 +18,10 @@ module JNRRailing
       K.len(K.sub(q['left'][1][0, 2], q['left'][0][0, 2])) > (q['risers'].to_i - 1) * host['going'].to_f + 1
     end
 
+    def on?(spec, type) spec['onto'].nil? ? type['top'] == 'floor' : spec['onto'] ? true : false end
+
     # How far the railing goes on past the edge of the stair, in mm.
-    def more(host, spec) spec['onto'] && spec['source']['path'].nil? && !own?(host) ? step(host) : 0.0 end
+    def more(host, spec, type) on?(spec, type) && spec['source']['path'].nil? && !own?(host) ? step(host) : 0.0 end
 
     # The end of the edge of the stair, and the way it goes there, in plan.
     def tip(host, side)
@@ -28,9 +30,9 @@ module JNRRailing
     end
 
     # 'step', 'floor', 'own' when the stair itself goes on level, or nil when the user drew another end.
-    def state(host, spec)
+    def state(host, spec, type)
       src = spec['source']
-      return own?(host) ? 'own' : spec['onto'] ? 'floor' : 'step' unless src['path']
+      return own?(host) ? 'own' : on?(spec, type) ? 'floor' : 'step' unless src['path']
       a = src['path'][-1]
       at = a && Trace.place(host, a)
       return unless at
@@ -41,11 +43,11 @@ module JNRRailing
       u.abs < 1 ? own?(host) ? 'own' : 'step' : (u - step(host)).abs < 1 && !own?(host) ? 'floor' : nil
     end
 
-    # The record with the other end.
-    def put(host, spec, on)
+    # The record with the other end. What the type says needs no record.
+    def put(host, spec, on, type)
       src = spec['source']
-      return (on ? spec.merge('onto' => true) : spec.reject { |k, _| k == 'onto' }) unless src['path']
-      now = state(host, spec)
+      return ((type['top'] == 'floor') == on ? spec.reject { |k, _| k == 'onto' } : spec.merge('onto' => on)) unless src['path']
+      now = state(host, spec, type)
       return spec if now.nil? || now == 'own' || (now == 'floor') == on
       t, d = tip(host, src['side'])
       top = Trace.parts(host).map { |q| q['pos'] }.max
