@@ -45,7 +45,13 @@ module JNRStair
       raise "That is #{n} steps. The most for one stair is #{Shape::MOST}." if n > Shape::MOST
       polys = w['kind'] == 'spiral' ? spiral(w, wide, going, n) : corners(w, wide, going, n)
       polys = polys.map { |p| p.map { |x, y| [x, -y] } } if w['way'] == 'right'
-      Shape.clean(polys).map { |p| { 'p' => p, 'land' => false } }
+      list = Shape.clean(polys).map { |p| { 'p' => p, 'land' => false } }
+      # The first front and the last back are known here, and need no guessing: an outline goes along the outside
+      # first, and then back along the inside.
+      a, b = polys[0], polys[-1]
+      list[0]['in'] = [a[0], a[-1]]
+      list[-1]['out'] = [b[b.length / 2 - 1], b[b.length / 2]]
+      list
     end
 
     # The same steps, narrower on the left and on the right, all at their own place. For the steps between stringers,
@@ -57,7 +63,7 @@ module JNRStair
       near, far = w['way'] == 'right' ? [right, left] : [left, right]
       list = steps(w.merge('inner' => w['inner'] + near), wide, K.going_of(spec, type), treads(spec, type), turn(spec, type))
       by = (far - near) / 2 * (w['way'] == 'right' ? -1 : 1)
-      spec.merge('shape' => spec['shape'].merge('steps' => list.map { |s| s.merge('p' => s['p'].map { |x, y| [x, y + by] }) }))
+      spec.merge('shape' => spec['shape'].merge('steps' => list.map { |s| s.merge(%w[p in out].select { |k| s[k] }.map { |k| [k, s[k].map { |x, y| [x, y + by] }] }.to_h) }))
     end
 
     # How far a spiral turns, when that is left to the run depth.

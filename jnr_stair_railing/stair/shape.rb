@@ -177,10 +177,16 @@ module JNRStair
         p = s['p']
         out = joints[i] if i < joints.length
         inn = joints[i - 1].reverse if i > 0
-        inn ||= out ? far_edge(p, out) : p[0, 2]
-        out ||= far_edge(p, inn)
+        inn ||= known(p, s['in']) || (out ? far_edge(p, out) : p[0, 2])
+        out ||= known(p, s['out']) || far_edge(p, inn)
         ring(p, inn, out)
       end
+    end
+
+    # An edge of the outline between two places, the way the outline runs, or nil.
+    def known(p, ends)
+      return unless ends
+      p.each_index.map { |i| [p[i - 1], p[i]] }.find { |a, b| ends.permutation.any? { |c, d| dist(a, c) < 0.5 && dist(b, d) < 0.5 } }
     end
 
     # The edge across from a chain: the one half way round the rest of the outline, together with

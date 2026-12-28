@@ -271,9 +271,10 @@ module JNRRailing
         room = leg['at'][0] == leg['at'][1] && list.any? { |q| q['pos'] == leg['at'][0] && floor?(q) } ? 0 : 1
         over(list, m[:p], m[:q], leg['at'][0] - room, leg['at'][1] + room).map { |s| s.merge('skip' => leg['x'], 'leg' => legs.index { |l| l.equal?(leg) }, 'laid' => true) }
       end
+      out = Carry.level(host, legs, out) if host['steps']
       step = [host['riser'].to_f * 1.6, 60.0].max
       out.each_cons(2) do |a, b|
-        next if a['skip'] || b['skip'] || (b['a'][2] - a['b'][2]).abs <= step
+        next if a['skip'] || b['skip'] || b['round'] && a['round'] || (b['a'][2] - a['b'][2]).abs <= step
         why = 'The path would jump from one run to another there. Take it round by the landing.'
         raise why unless loose
         loose[b['leg']] = why
@@ -412,7 +413,7 @@ module JNRRailing
       if now['steps'] || was['steps']
         return path unless now['steps']
         return path if was['steps'] && was['steps'].map { |s| s['poly'] } == now['steps'].map { |s| s['poly'] }
-        return path.map { |a| a['at'] ? anchor(now, a['at'].map(&:to_f)).merge(a['x'] ? { 'x' => true } : {}) : a }
+        return was['steps'] ? Carry.path(path, was, now) : path.map { |a| a['at'] ? anchor(now, a['at'].map(&:to_f)).merge(a['x'] ? { 'x' => true } : {}) : a }
       end
       old = was['runs'].each_index.map { |i| number(was, i) }
       new = now['runs'].each_index.map { |i| number(now, i) }

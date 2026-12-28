@@ -6,7 +6,7 @@ module JNRRailing
   %w[native library window common focus update types notes ifc pack].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
   Native = JNRStairRailing::Native unless const_defined?(:Native, false)
   PickTool = JNRStairRailing::PickTool unless const_defined?(:PickTool, false)
-  %w[kernel trace profile library store ends top_end ground reach builder line_link path_edit tools end_tool panel].each { |f| require File.join(ROOT, "#{f}.rb") }
+  %w[kernel trace carry profile library store ends top_end ground reach builder line_link path_edit tools end_tool panel].each { |f| require File.join(ROOT, "#{f}.rb") }
 
   class << self
     include JNRStairRailing::Common
@@ -164,6 +164,7 @@ module JNRRailing
       @busy = true # the railings are done here, in the same step
       done = Builder.operation(model, 'Rebuild stairs and railings') do
         JNRStair.rebuild(stairs)
+        carry(model, list, guard)
         jobs = list.map { |g| [g, s = Store.spec(g), Store.type_of(model, g, s)] }
         jobs = jobs.select { |g, s, _| ok = false; guard.call(g, lambda { Builder.path(model, g, s); ok = true }); ok }
         Builder.build_all(jobs, guard)
@@ -213,14 +214,7 @@ module JNRRailing
             Panel.say("#{g.name} could not follow its stair: #{e.message}")
           end
         end
-        late.each do |g|
-          s = Store.spec(g)
-          next unless s['source']['path'] && s['source']['copy'] && (stair = Store.host(model, g, s))
-          guard.call(g, lambda do
-            path = Trace.adopt(s['source']['path'], s['source']['copy'], JSON.parse(stair.get_attribute(STAIR, 'host')))
-            g.set_attribute(DICT, 'spec', JSON.generate(s.merge('source' => s['source'].merge('path' => path)))) unless path == s['source']['path']
-          end)
-        end
+        carry(model, late, guard)
         # One whose path has nothing left to stand on is kept as it is, before any are compared.
         late = late.select { |g| ok = false; guard.call(g, lambda { Builder.path(model, g, Store.spec(g)); ok = true }); ok }
         jobs = late.map { |g| [g, s = Store.spec(g), Store.type_of(model, g, s)] }
@@ -231,6 +225,23 @@ module JNRRailing
       Panel.refresh
     ensure
       @busy = false if @busy
+    end
+
+    # Lines of the user's own go along with their stair. The stair they are for now is kept with them, or the next
+    # change would move them twice.
+    def carry(model, list, guard)
+      list.each do |g|
+        s = Store.spec(g)
+        next unless s['source']['path'] && s['source']['copy'] && (stair = Store.host(model, g, s))
+        guard.call(g, lambda do
+          host = JSON.parse(stair.get_attribute(STAIR, 'host'))
+          path = Trace.adopt(s['source']['path'], s['source']['copy'], host)
+          src = s['source'].merge('path' => path, 'copy' => host)
+          # Nothing but the edge of the stair: it needs no line of its own.
+          src = src.reject { |k, _| k == 'path' } if host['steps'] && s['onto'].nil? && Carry.edge?(host, src['side'], path)
+          g.set_attribute(DICT, 'spec', JSON.generate(s.merge('source' => src))) unless src['path'] == s['source']['path']
+        end)
+      end
     end
 
     # When JNR Stair made one stair of two, the railings of the upper one move over to it. Where the

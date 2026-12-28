@@ -354,6 +354,8 @@ module JNRRailing
           i == p.length - 1 && k < list.length - 1 ? a.merge('x' => true) : a
         end
       end
+      # Opened and closed again, or put back on the edge: it is an ordinary railing on that side.
+      return spec.merge('skip' => [], 'source' => src.reject { |k, _| k == 'path' }) if host['steps'] && src['path'] && !spec['onto'] && Carry.edge?(host, src['side'], path)
       # The path has its own end now.
       spec.reject { |k, _| k == 'onto' }.merge('skip' => [], 'source' => src.merge('path' => path))
     end
