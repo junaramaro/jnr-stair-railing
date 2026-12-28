@@ -21,6 +21,7 @@ module JNRStairRailing
   else
     require File.join(HOME, 'stair', 'main.rb')
     require File.join(HOME, 'rail', 'main.rb')
+    require File.join(HOME, 'shared', 'report.rb')
     require File.join(HOME, 'commands.rb')
   end
 end

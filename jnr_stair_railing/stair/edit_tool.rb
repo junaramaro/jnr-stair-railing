@@ -679,6 +679,7 @@ module JNRStair
       return unless @first && @second
       raise 'They are in different groups. Move them into the same one.' unless @first.parent == @second.parent
       shaped = [@first, @second].find { |g| Store.spec(g)['shape'] }
+      raise "#{shaped.name} is a winding stair, and those can not be combined. Draw it run by run with Draw stair instead." if shaped && Store.spec(shaped)['wind']
       raise "#{shaped.name} is made from faces, so it can not be combined. Draw all the steps as faces and make one from those." if shaped
       a, b = data(@first), data(@second)
       sort(a, b)

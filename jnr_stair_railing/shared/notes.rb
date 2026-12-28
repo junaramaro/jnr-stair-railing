@@ -28,7 +28,8 @@ module JNRStairRailing
       Window.say("Saved with #{g.name}.") if done
     end
 
-    HEAD = ['Name', 'What', 'Type', 'Height mm', 'Length mm', 'Width mm', 'Risers', 'Riser mm', 'Run depth mm', 'Bottom mm', 'Top mm'].freeze
+    HEAD = ['Name', 'What', 'Type', 'Height mm', 'Length mm', 'Width mm', 'Risers', 'Riser mm', 'Run depth mm', 'Bottom mm', 'Top mm',
+            'Concrete m3', 'Formwork m2', 'Rail m', 'Posts', 'Balusters', 'Panels'].freeze
 
     # One row for every stair, ramp and railing in the model.
     def rows(model)
@@ -41,13 +42,21 @@ module JNRStairRailing
         base = g.transformation.origin.z.to_f * 25.4
         steps = ramp ? ['', '', ''] : [lay['count'], num[lay['riser']], num[lay['going']]]
         long = ramp ? num[lay['runs'].map { |q| q['len'] }.inject(0.0, :+)] : ''
-        [g, [ramp ? 'Ramp' : 'Stair', spec['type'], num[spec['height']], long, num[lay['width']]] + steps + [num[base], num[base + spec['height']]]]
+        [g, [ramp ? 'Ramp' : 'Stair', spec['type'], num[spec['height']], long, num[lay['width']]] + steps + [num[base], num[base + spec['height']]] + made(lay, type)]
       end
       rails = JNRRailing::Store.railings(model).sort_by(&:name).map do |g|
-        long = JSON.parse(g.get_attribute(JNRRailing::DICT, 'counts') || '{}')['length'].to_i
-        [g, ['Railing', JNRRailing::Store.spec(g)['type'], '', long, '', '', '', '', '', '']]
+        n = JSON.parse(g.get_attribute(JNRRailing::DICT, 'counts') || '{}')
+        long = n['length'].to_i
+        rail = Report.parts(model, g).select { |r| r[0] =~ /\ARail,/ }.map { |r| r[1] * r[3] }.inject(0.0, :+)
+        [g, ['Railing', JNRRailing::Store.spec(g)['type'], '', long, '', '', '', '', '', '', '', '', (rail / 1000).round(2), n['posts'].to_i, n['bars'].to_i, n['panels'].to_i]]
       end
       (stairs + rails).map { |g, r| [g.name] + r + KEYS.keys.map { |k| of(g)[k] } }
+    end
+
+    # What a stair is made of. A stair of steel or wood has a parts list of its own.
+    def made(lay, type)
+      a = JNRStair::Treads.amounts(lay, type)
+      a ? [a['concrete'].round(2), a['form'].round(1), '', '', '', ''] : [''] * 6
     end
 
     def save_list(model)

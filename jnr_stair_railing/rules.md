@@ -2,9 +2,10 @@
 
 Every change is checked against this file before it is delivered.
 
-Version checked: 2.19.0, on 28 December 2026.
+Version checked: 2.21.0, on 28 December 2026.
 Checked by the script, the test suites and the live check (section 6), in separate test windows:
 
+- 2.20.0: the panel begins with what most people need, and one button shows all of it. Rare commands are in three groups of the menu. The last run of any stair or ramp can be taken back, also when it is finished. The help explains how two stairs combine. Checked by the script, the test suites and live in SketchUp 2020 and 2027
 - 2.19.0: 8000 random mixes of settings on stairs, winders and lines are whole solids. Square corner cuts stay a mitre where a rail is too short for them. A railing type from parts the user modelled, posts that are the user's own component, and another kind of post in between. Checked by the script, the test suites and live in SketchUp 2020 and 2027
 - 2.18.2: a handrail that returns to its post fits at the lower bend, whatever its shape. Checked by the script, the test suites and live in SketchUp 2020 and 2027
 - 2.18.1: the help names every command, and the script checks that. Nothing else changed since 2.18.0
@@ -151,7 +152,16 @@ Think each command through for all of these people, every time.
 | D42 | Where steps turn, a railing goes straight from corner to corner and is never lower than the steps ask for. On a tight inside it rises at the corner post (`Shape.even`). | Tests, Live |
 | D43 | A railing type can be made from selected parts (`rail/parts.rb` works out what they are, `rail/from_parts.rb` reads and saves). The parts are never changed. It says what was found, what was left out and what was assumed, and refuses in plain words what is no straight, level piece. A plain bar becomes a profile, and one that exists already is used again. Anything else becomes a component. A type that was built and read back is the same type. `parts_test.rb` | Tests, Live |
 | D44 | A post can be a component of the user's own (`post.comp`). It is stretched in height only, counts as a box for all sums, and goes into the rail without coming out of the other side. The posts in between can be another kind (`mid_shape`, `mid_comp`, `mid_up`), with a size and height of their own. Empty means all alike, as in a type from before. `parts_test.rb` | Tests, Live |
-| D45 | A component in a type is found by its name, or by the name it had before the user renamed it (`known_as`). One that was deleted is fetched from the user's library, or the panel says that it is gone and plain posts take its place. A component that holds a stair or railing is refused. `parts_test.rb` | Tests, Live |
+| D47 | A component in a type is found by its name, or by the name it had before the user renamed it (`known_as`). One that was deleted is fetched from the user's library, or the panel says that it is gone and plain posts take its place. A component that holds a stair or railing is refused. `parts_test.rb` | Tests, Live |
+| D49 | The panel has a simple view and a full one (`JNRrare`, `panel_all`). A setting is only left out of the simple view when it is at its usual value. The full view has everything. `panel_check.py` compares them | Script, Tests |
+| D50 | The commands under Check and finish are in one list, `JNRStair::FINISH`: the menu, the right-click menu and the help check use the same names. New ones go there, not on the toolbar | Script, Tests |
+| D51 | Geometry for headroom, openings, walls underneath, amounts and drawings is in `flat`, `treads`, `under` and the first half of `drawing`, in mm and without SketchUp calls. `flat_test.rb` compares it with points in a grid | Tests |
+| D52 | Something of the user's own model is changed in one place only: `Opening.cut`. It is never done to a locked floor or one with copies, it is one undo step, and it stops before anything is erased when the floor was not divided | Read |
+| D53 | Walls under a stair remember their stair (`'walls'` on the group) and are made again when its stamp changes. When there is no open space any more they stay, and nothing is reported from an observer | Tests |
+| D54 | A gate is a railing of its own on a line. Whether it fits is checked before anything is changed | Tests |
+| D55 | The stair check only reads. Building codes are behind a "?" there as well and count for nothing in its result | Tests, Read |
+| D56 | Pictures of types are drawn from the type itself, and only sent to the panel while they are shown (`gallery`) | Tests |
+| D48 | Taking back a run is one undo step, and drawing goes on at once. The height, type, railings and lock stay. With one run left the stair stays until the new one is placed. A stair that changes or goes away while it is drawn, as with an undo, is read again. `back_test.rb` | Tests, Live |
 | D45 | The type holds how a railing looks, one railing holds where it stands. What one railing has of its own is only kept when it differs from the type, says "Only this railing", and has a link back (`Panel::OWN`). `as_built` turns it into a type | Tests, Live |
 | D46 | The two bends at the end of a handrail are whole pieces of their own, cut on the mitre. Without a post there it only turns down (`Kernel.tips`) | Tests, Live |
 | D44 | A line of the user's own on a winding stair is kept by how far it is along the edge, from corner to corner, and follows any change (`rail/carry.rb`). One that is only the edge is dropped, and the railing is an ordinary one again | Tests, Live |

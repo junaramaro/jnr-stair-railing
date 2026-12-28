@@ -25,6 +25,11 @@ module JNRStair
       Store.selected(model)
     end
 
+    def pictured(model, t)
+      prof = Kernel.built?(t) && !t['sup_np'].to_s.empty? ? Store.shape(model, t, 'sup_np') : nil
+      [slim(t), Picture.solids(t, prof)]
+    end
+
     def state
       model = Sketchup.active_model
       types = Store.types(model)
@@ -66,6 +71,7 @@ module JNRStair
         'inside' => (x = inside(model)) && (OpenEdit.editing?(x) ? (x.get_attribute(DICT, OpenEdit::KEY) =~ /\Alanding/ ? 'landing' : 'faces') : 'hand'), 'focus' => focus_on(model) ? JNRStairRailing::Focus.state(model) : nil, 'low' => lowest(type), 'edge_fit' => tight.round(3), 'ge_lost' => !type['ge_np'].empty? && ge.nil?, 'air' => (lay['runs'] + lay['landings']).any? { |x| x['over'] },
         'np_lost' => !type['np'].empty? && Store.nosing(model, type).nil?,
         'wind' => wind_state(spec, type, lay), 'edit' => tool_state && tool_state['edit'], 'shape' => shape && { 'body' => shape['body'], 'plan' => (g ? OpenEdit.editing?(g) : false), 'n' => shape['steps'].length, 'slope' => lay['slope'] && lay['slope'].round(1) }, 'drawn' => model.selection.to_a.any? { |e| e.is_a?(Sketchup::Edge) || e.is_a?(Sketchup::Face) }, 'pair' => model.selection.to_a.count { |e| Store.stair?(e) } == 2,
+        'gallery' => gallery(model),
         'show_profile' => (n = @show_profile; @show_profile = nil; n), 'tool' => tool_state, 'toast' => take_toast,
         'from_click' => JNRStair.draft(model)['from_click'], 'runs' => spec['runs'].map { |r| r['n'] },
         'run_len' => lay['runs'].map { |r| r['len'].round }, 'run_rise' => lay['runs'].map { |r| (r['z1'] - r['z0']).round },
@@ -179,6 +185,8 @@ module JNRStair
     def act(name, data)
       model = Sketchup.active_model
       case name
+      when 'gallery' then self.gallery = data
+      when 'finish' then JNRStair.finish(data.to_s)
       when 'use_type' then use_type(model, data.to_s)
       when 'type' then set_type(model, { data['key'].to_s => data['value'] }, data['for'])
       when 'rule' then set_type(model, data)
@@ -211,6 +219,7 @@ module JNRStair
       when 'run' then move_riser(model, data['i'].to_i, data['by'].to_i)
       when 'draw' then data.to_s == 'wind' ? JNRStair.start_wind : JNRStair.start_draw(data.to_s == 'ramp' ? 'ramp' : 'stair')
       when 'continue' then JNRStair.start_continue
+      when 'back' then JNRStair.start_back
       when 'railing' then (g = target(model)) && JNRRailing.add_to_stair(model, g, %w[left right])
       when 'edit' then JNRStair.start_edit(data.to_s)
       when 'combine' then JNRStair.start_combine
@@ -238,7 +247,7 @@ module JNRStair
       when 'save' then export(model)
       when 'load' then import(model)
       end
-      JNRStair.tool.refresh if JNRStair.tool && !%w[edit combine from plan t_finish t_back].include?(name)
+      JNRStair.tool.refresh if JNRStair.tool && !%w[finish edit combine from plan t_finish t_back].include?(name)
     end
 
     # The stair whose shape is being changed right now, by its handles or by its faces.

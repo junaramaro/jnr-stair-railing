@@ -85,7 +85,8 @@ module JNRStairRailingRules
   # Commands on the toolbar and the menu that the help does not mention.
   def unnamed
     text = @code.find { |f, _| f.end_with?('commands.rb') }.to_a.last.to_s
-    names = text.scan(/(?:command|add_item)\('([^']+)'/).flatten + text.scan(/=> '([A-Z][a-z]+ [a-z][^']+)'/).flatten
+    names = text.scan(/(?:command|add_item)\('([^']+)'/).flatten + text.scan(/=> '([A-Z][a-z]+ [a-z][^']+)'/).flatten +
+            @code.find { |f, _| f.end_with?('stair/main.rb') }.to_a.last.to_s.scan(/=> \['([A-Z][^']+)', '/).flatten
     return 'no commands found' if names.length < 20
     names.uniq.reject { |n| @web['help.html'].to_s.include?(n) }
   end

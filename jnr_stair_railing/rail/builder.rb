@@ -158,7 +158,8 @@ module JNRRailing
         end
       end
       panels(model, ents, own, layout['panels'], type)
-      counts = JSON.generate('length' => layout['length'].round, 'posts' => layout['posts'].length, 'bars' => layout['bars'].length, 'panels' => layout['panels'].length, 'gap' => layout['gap'].round,
+      brackets(model, ents, own, layout['brackets'], type)
+      counts = JSON.generate('length' => layout['length'].round, 'posts' => layout['posts'].length, 'bars' => layout['bars'].length, 'panels' => layout['panels'].length, 'brackets' => (layout['brackets'] || []).length, 'gap' => layout['gap'].round,
                              'tight' => layout['tight'], 'push' => push(layout, hosts[0][1], spec, Store.drawn(model, type), Store.sizes(model, type)))
       shared.each_with_index do |(g, x), i|
         stair, host = hosts[i]
@@ -361,6 +362,24 @@ module JNRRailing
       end
     end
 
+    # A bent flat bar from the wall to under the rail. All of them are one component.
+    def brackets(model, ents, own, list, type)
+      return if list.nil? || list.empty?
+      mat = material(model, type['wall']['mat'])
+      far = list[0]['far']
+      d, fresh = part_def(model, own, JSON.generate(['bracket', far.round(1), mat.name]), "Wall bracket, #{far.round} from the wall")
+      if fresh
+        side = [[-6, 1], [-6, -66], [far - 6, -66], [far - 6, -100], [far, -100], [far, -20], [far - 6, -20], [far - 6, -54], [6, -54], [6, 1]]
+        face = d.entities.add_face(side.map { |y, z| pt([-15.0, y.to_f, z.to_f]) })
+        face.pushpull(face.normal.x > 0 ? 30.0 * MM : -30.0 * MM)
+        d.entities.grep(Sketchup::Face).each { |x| x.material = mat }
+      end
+      list.each do |r|
+        w = r['to']
+        ents.add_instance(d, matrix([w[1], -w[0], 0], [w[0], w[1], 0], [0, 0, 1], pt(r['p'])))
+      end
+    end
+
     # Flat panels, cut to the slope. Equal ones share one component.
     def panels(model, ents, own, list, type)
       f = type['fill']
@@ -411,6 +430,7 @@ module JNRRailing
       layout['drops'].each { |d| rows << ["Rail joint, #{type['rails'][d['rail']]['shape']}", (d['z1'] - d['z0']).round, nil] }
       layout['posts'].each { |p| m = p['mid'] ? 'mid_' : ''; rows << [(Store.post_part(model, type, p['mid']) ? type['post']["#{m}comp"] : named('Post', type['post']["#{m}shape"])) + cut_text(p), (p['z1'] - p['z0']).round, nil] }
       layout['bars'].each { |b| pa = type['bal']['parts'][b['part']]; rows << [(pa['comp'] || named('Baluster', pa['shape'])) + cut_text(b), (b['z1'] - b['z0']).round, nil] }
+      (layout['brackets'] || []).each { |b| rows << ['Wall bracket', b['far'].round, nil] }
       layout['panels'].each { |p| v = Kernel.sub(p['b'], p['a']); rows << [v[2].abs < 0.5 ? 'Panel' : "Panel, sloped #{(Math.atan2(v[2].abs, Math.hypot(v[0], v[1])) * 180 / Math::PI).round(1)} degrees", Math.hypot(v[0], v[1]).round, p['h'].round] }
       rows.group_by { |r| r }.map { |r, l| r + [l.length] }.sort_by { |r| [r[0], -r[1]] }
     end

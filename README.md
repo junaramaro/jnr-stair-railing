@@ -15,6 +15,8 @@ groups and components.
 - **Types and profiles.** Change a type and everything that uses it changes. Draw your own
   profiles as faces.
 - **Parts follow each other.** Change the stair and its railings follow.
+- **Check and finish.** Check the headroom, cut the opening in the floor above, close the space
+  under the stair, and get a report and a drawing with sizes.
 - **One Undo** reverses each step.
 
 Building codes are never enforced. The small **?** in the panel compares your sizes with one,
@@ -39,6 +41,10 @@ Pick **Draw stair** and click. The pink preview shows what you will get, and the
 Everything is on one toolbar and in one panel, which shows the page of what you select:
 
 ![The toolbar, and three pages of the panel: this stair, this railing and the railing type](docs/images/panel.png)
+
+**Choose from pictures** shows every type as a small picture:
+
+![Stair and railing types as pictures in the panel](docs/images/type-pictures.jpg)
 
 ## Edit
 
@@ -116,11 +122,29 @@ wall or line.
 
 Sizes are shown and typed in the units of the model, also in feet and inches.
 
+## Check and finish
+
+Right-click a stair and choose **Check and finish**:
+
+- **Stair check** is one page with the steps, width, headroom and railings, each OK or not, and what to do about it.
+  It also gives the concrete, formwork, metres of rail and number of posts.
+- **Check headroom** shows in red where a beam, floor or ceiling is too low above a step.
+- **Cut the floor opening** makes the hole in the floor above, as long as the headroom needs.
+- **Close the space under the stair** puts walls below it, with an opening for a door. They follow the stair.
+- **Plan and section drawing** puts a flat drawing with sizes beside the stair, for LayOut.
+
+![A stair check page with things to look at and what to do](docs/images/stair-check.jpg)
+
+![Walls under a stair with an opening for a door](docs/images/walls-under-stair.jpg)
+
+![Left: plan and section with sizes. Right: a floor cut at its edge and in the middle](docs/images/opening-and-drawing.png)
+
 ## For others
 
 - **Make one component** puts a stair and its railings in one component. Inside, both can still be changed.
 - **Save IFC file** writes stairs, ramps and railings as what they are, for Revit and other programs.
-- **Save a list** gives Excel every stair and railing with its sizes, status, code, cost and comments.
+- **Save a list** gives Excel every stair and railing with its sizes, concrete, formwork, metres of rail, posts, status, code,
+  cost and comments.
 
 ## Railings
 
@@ -163,6 +187,13 @@ End a railing on a wall and it follows that wall when it moves:
 
 ![A timber railing whose last post stands against a wall](docs/images/railing-to-wall.png)
 
+### Handrail on a wall, and gates
+
+**Handrail on a wall** makes a rail with brackets and no posts, along a stair, a ramp or a line. **Add a gate or
+opening** needs two clicks on a railing, or a typed width.
+
+![Left: a handrail with brackets on a wall. Right: a gate in a railing](docs/images/wall-handrail-and-gate.jpg)
+
 ### Your own railing as a type
 
 Model one straight, level piece of railing, select it and choose **Make a railing type from these parts**. It becomes
@@ -177,7 +208,7 @@ another kind than those at the ends and corners, and posts and balusters can be 
 
 ## Install
 
-1. Download `dist/jnr_stair_railing_2.19.0.rbz`.
+1. Download `dist/jnr_stair_railing_2.21.0.rbz`.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > JNR Stair and Railing**.
 

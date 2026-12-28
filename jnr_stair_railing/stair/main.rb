@@ -6,7 +6,16 @@ module JNRStair
   %w[units native library window common focus update types notes ifc pack].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
   Native = JNRStairRailing::Native unless const_defined?(:Native, false)
   PickTool = JNRStairRailing::PickTool unless const_defined?(:PickTool, false)
-  %w[kernel shape wind plan along edges slab codes profile library store seams assembled build_up builder slab_build shape_build preview tools line_up edit_tool from_tool wind_tool wind_edit last_step storeys slab_tool piece_tool open_edit panel].each { |f| require File.join(ROOT, "#{f}.rb") }
+  %w[kernel shape wind plan flat treads along edges slab codes profile library store seams assembled build_up builder slab_build shape_build preview tools line_up edit_tool from_tool wind_tool wind_edit last_step storeys slab_tool piece_tool open_edit under picture headroom opening walls drawing panel].each { |f| require File.join(ROOT, "#{f}.rb") }
+
+  # The same list in the menu and with a right-click: name and what it does.
+  FINISH = {
+    'report' => ['Stair check', 'One page: the steps, width, headroom and railings, each OK or not, with what to do. And the amounts of material.'],
+    'head' => ['Check headroom', 'Shows in red where a beam, floor or ceiling is too low above a step.'],
+    'opening' => ['Cut the floor opening', 'Makes the hole in the floor above, as large as the headroom needs.'],
+    'walls' => ['Close the space under the stair', 'Walls below the stair, with an opening for a door.'],
+    'drawing' => ['Plan and section drawing', 'A flat drawing beside the stair, with its sizes, ready for LayOut.']
+  }.freeze unless const_defined?(:FINISH, false)
 
   class << self
     include JNRStairRailing::Common
@@ -103,6 +112,32 @@ module JNRStair
       end
     end
 
+    # Takes the last run off a stair or ramp, finished or not, and goes on drawing from there. With one run left, that
+    # run is drawn again.
+    def start_back
+      with_stair('Click the stair or ramp to take the last run off.') { |g| Panel.leave(g.model); take_back(g) }
+    end
+
+    def take_back(g)
+      model = g.model
+      spec = Store.spec(g)
+      if spec['shape']
+        Panel.say(spec['wind'] ? 'A winding stair has no separate runs to take back. Double-click it and drag its handles.' : 'This one was made from faces. Double-click it, and change the faces.')
+        return Panel.refresh
+      end
+      return model.select_tool(DrawTool.new(g, true)) if spec['runs'].length < 2
+      done = Builder.operation(model, 'Take back last run') do
+        Builder.build(g, spec.merge('runs' => spec['runs'][0..-2], 'complete' => false), Store.type_of(model, g, spec))
+        true
+      end
+      return unless done
+      model.selection.clear
+      model.selection.add(g)
+      model.select_tool(DrawTool.new(g))
+      Panel.say('The last run is off. Click where the next run ends. Ctrl+Z brings it back.')
+      Panel.refresh
+    end
+
     # Continues the selected slab edge, or starts one, with any selected edges and faces.
     def start_slab(model = Sketchup.active_model)
       Panel.leave(model)
@@ -127,6 +162,41 @@ module JNRStair
         next tool.mode = mode if tool.is_a?(EditTool) && tool.group == g
         model.select_tool(EditTool.new(g, mode))
       end
+    end
+
+    # ---------- check and finish ----------
+
+    def finish(key)
+      case key
+      when 'report' then JNRStairRailing::Report.start
+      when 'head' then start_head
+      when 'opening' then start_opening
+      when 'walls' then start_walls
+      when 'drawing' then start_drawing
+      end
+    rescue StandardError => e
+      report(e)
+    end
+
+    def start_head() with_stair('Click the stair or ramp to check the headroom of.') { |g| finishing(g, HeadTool) } end
+    def start_opening() with_stair('Click the stair or ramp that needs an opening in the floor above it.') { |g| finishing(g, OpeningTool) } end
+
+    def start_walls
+      model = Sketchup.active_model
+      w = model.selection.to_a.select { |e| Walls.walls?(e) }[0]
+      s = w && Walls.host(model, w)
+      return finishing(s, WallTool) if s
+      with_stair('Click the stair or ramp whose space underneath should be closed.') { |g| finishing(g, WallTool) }
+    end
+
+    def start_drawing() with_stair('Click the stair or ramp to draw a plan and section of.') { |g| Panel.leave(g.model); Drawing.make(g) } end
+
+    # These look at the model as a whole, so nothing stays open.
+    def finishing(g, tool)
+      model = g.model
+      Panel.leave(model)
+      50.times { break unless model.active_path && model.close_active }
+      model.select_tool(tool.new(g))
     end
 
     # Makes these stairs again, inside a step that is open already.
@@ -203,6 +273,7 @@ module JNRStair
             renumber(model)
             Storeys.follow(model)
             SlabBuild.follow(model)
+            Walls.follow(model)
           end
         rescue StandardError => e
           log(e)
@@ -258,6 +329,8 @@ module JNRStair
         m.add_item('Make a stair from this') { start_from('stair') }
         m.add_item('Make a ramp from this') { start_from('ramp') }
         m.add_item('Put a slab edge on this') { start_slab }
+      elsif list.length == 1 && Walls.walls?(list[0])
+        m.add_item('Change the walls under this stair') { start_walls }
       elsif g
         spec = Store.spec(g)
         ramp = Kernel.ramp?(Store.type_of(model, g, spec))
@@ -265,12 +338,16 @@ module JNRStair
         m.add_item('Edit shape of this winding stair') { start_edit } if spec['wind']
         m.add_item(spec['shape'] ? "Edit the faces of this #{word}" : spec['complete'] ? "Edit shape of this #{word}" : "Continue this #{word}") { start_edit(spec['wind'] ? 'faces' : 'drag') }
         unless spec['shape']
-          m.add_item('Line up an edge with a wall or line') { start_edit('line') }
+          m.add_item(spec['runs'].length > 1 ? 'Take back the last run' : "Draw this #{word} again from its start") { start_back }
           m.add_item('Add a landing') { start_edit('add') }
-          m.add_item('Remove a landing') { start_edit('remove') } if spec['runs'].length > 1
-          m.add_item("Change a landing's outline") { start_edit('outline') } if spec['runs'].length > 1
-          m.add_item('Combine with another') { start_combine }
+          sub = m.add_submenu('More changes')
+          sub.add_item('Remove a landing') { start_edit('remove') } if spec['runs'].length > 1
+          sub.add_item("Change a landing's outline") { start_edit('outline') } if spec['runs'].length > 1
+          sub.add_item('Line up an edge with a wall or line') { start_edit('line') }
+          sub.add_item('Combine with another') { start_combine }
         end
+        sub = m.add_submenu('Check and finish')
+        JNRStair::FINISH.each { |k, v| sub.add_item(v[0]) { finish(k) } }
         types = Store.types(model).select { |_, t| t['form'] == (ramp ? 'ramp' : 'stair') }.keys
         Native.type_menu(m, types, spec['type']) { |n| Panel.use_type(model, n) }
         m.add_item("#{word.capitalize} sizes and heights") { Panel.show }

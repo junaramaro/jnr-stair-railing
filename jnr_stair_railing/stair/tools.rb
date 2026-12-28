@@ -6,15 +6,20 @@ module JNRStair
     PINK = [207, 0, 114].freeze
     ALIGN = %w[center left right].freeze
 
-    def initialize(group = nil)
+    # again: draw this stair from its first run once more. It stays as it is until that run is placed.
+    def initialize(group = nil, again = false)
       @group = group
+      @again = again
     end
 
     def activate
       @ip = Sketchup::InputPoint.new
+      again = @again
       reset
       if @group
-        @runs = Store.spec(@group)['runs']
+        @was = Store.spec(@group)['runs']
+        @again = again
+        @runs = again ? [] : @was
         @tr = Builder.frame_of(@group)
         @origin = @tr.origin
       end
@@ -49,6 +54,8 @@ module JNRStair
       @key = nil
       @told = nil
       @topping = false
+      @again = false
+      @was = nil
     end
 
     # Called when the panel changes the type or elevations.
@@ -82,6 +89,7 @@ module JNRStair
     # ---------- input ----------
 
     def onMouseMove(_flags, x, y, view)
+      catch_up
       @ip.pick(view, x, y)
       @xy = [x, y]
       @cursor = cursor(view, x, y)
@@ -108,7 +116,30 @@ module JNRStair
       @origin.z + @runs.map { |q| q['n'] }.inject(0, :+) * r * MM
     end
 
+    # An undo, a redo or the panel can change the stair while it is being continued. Then it is read again.
+    def catch_up
+      return unless @group
+      unless Store.stair?(@group)
+        @group = nil
+        return reset
+      end
+      s = Store.spec(@group)
+      return if s['runs'] == @was
+      made = @group
+      if s['complete']
+        @group = nil
+        reset
+        @made = made
+      else
+        @was = @runs = s['runs']
+        @again = false
+        @tr = Builder.frame_of(@group)
+        @origin = @tr.origin
+      end
+    end
+
     def update
+      catch_up
       @ghost = nil
       if @cursor && @origin && !@topping
         @runs.empty? ? aim_first : aim_next
@@ -307,11 +338,18 @@ module JNRStair
       tr = @tr
       done = Builder.operation(model, group ? 'Continue stair' : 'Draw stair') do
         Store.save_types(model, Store.types(model)) unless model.get_attribute(DICT, 'types')
-        group ? Builder.build(group, data, type) && group : Builder.create(model, data, type, tr)
+        next Builder.create(model, data, type, tr) unless group
+        locked = group.locked?
+        group.locked = false if locked
+        group.transformation = tr if @again
+        Builder.build(group, data, type)
+        group.locked = true if locked
+        group
       end
       return unless done
       @group = nil
       reset
+      @made = done
       JNRStair.draft(model)['fixed'] = false # the next one goes up as much, from where it starts
       model.selection.clear
       model.selection.add(done)
@@ -381,11 +419,18 @@ module JNRStair
       if @offset || @free
         @offset = nil
         @free = false
-      elsif @runs.any? && !(@group && @runs.length <= 1)
-        @runs = @runs[0..-2]
-      elsif @origin && !@group
-        reset
+      elsif @group && @runs == @was && @runs.any? then take_back(@group)
+      elsif @runs.any? then @runs = @runs[0..-2]
+      elsif @origin && !@group then reset
+      elsif back_to? then take_back(@made)
       end
+    end
+
+    # The stair that was just finished, as long as nothing new was started.
+    def back_to?() !@topping && @origin.nil? && @group.nil? && Store.stair?(@made) end
+
+    def take_back(group)
+      JNRStair.take_back(group)
     end
 
     # Esc steps back; with nothing drawn it leaves the tool.
@@ -470,7 +515,7 @@ module JNRStair
         # With a set top, the steps are only known once the start is clicked.
         d['fixed'] && d['from_click'] ? "#{start} It ends at the height #{(d['top'] * MM).to_l}." : "#{start} It goes up #{(s['height'] * MM).to_l}#{steps}."
       elsif @free && @offset.nil? then 'Click where the next run starts. Ctrl goes back to automatic landings.'
-      elsif @runs.empty? then "Click where the first run ends. #{amount(n)} to place."
+      elsif @runs.empty? then "Click where the first run ends. #{amount(n)} to place.#{" #{@group.name} stays as it is until then." if @group}"
       else "Click where the next run ends. #{amount(n)} left. Double-click #{ramp? ? 'finishes it' : 'uses them all'}."
       end
     end
@@ -485,9 +530,9 @@ module JNRStair
     end
 
     def keys_text
-      if @origin.nil? then @group ? nil : @topping ? 'Ctrl = back   or type a height   Esc = stop' : "Type a height + Enter   Ctrl = click the upper floor instead   Tab = the line you draw is its #{{ 'center' => 'middle', 'left' => 'left edge', 'right' => 'right edge' }[settings[0]['align']]}   Right-click = choose a type   Esc = stop"
+      if @origin.nil? then @group ? nil : @topping ? 'Ctrl = back   or type a height   Esc = stop' : "Type a height + Enter   Ctrl = click the upper floor instead   Tab = the line you draw is its #{{ 'center' => 'middle', 'left' => 'left edge', 'right' => 'right edge' }[settings[0]['align']]}   Right-click = choose a type   #{'Backspace = take back the last run   ' if back_to?}Esc = stop"
       elsif @topping then 'Ctrl = back   or type a height'
-      elsif @runs.empty? then "#{'Ctrl = click the upper floor   ' unless @group}Arrows = lock   Shift = hold   type #{ramp? ? 'a length' : '9r = nine risers'}   Esc = back"
+      elsif @runs.empty? then "#{'Ctrl = click the upper floor   ' unless @group}Arrows = lock   Shift = hold   type #{ramp? ? 'a length' : '9r = nine risers'}   Esc = #{@group ? 'stop' : 'back'}"
       else 'Enter = finish   Backspace = step back   Arrows = lock   Shift = hold   Ctrl = place start freely'
       end
     end
@@ -506,7 +551,7 @@ module JNRStair
       end
       menu.add_item(ramp? ? 'Finish the ramp straight on' : 'Use all remaining risers') { finish_all } if @runs.any? && remaining > 0
       menu.add_item('Finish here') { commit(Sketchup.active_model.active_view) } if @runs.any?
-      menu.add_item('Step back') { panel_action('t_back') } if panel_state['back']
+      menu.add_item(@group && @runs == @was || back_to? ? 'Take back the last run' : 'Step back') { panel_action('t_back') } if panel_state['back']
       menu.add_separator
       { 'Lock to red axis' => 0, 'Lock to green axis' => 1 }.each do |t, i|
         menu.add_item(t) do
@@ -545,7 +590,7 @@ module JNRStair
     # What the panel shows while drawing, with buttons for people who do not know the keys.
     def panel_state
       { 'title' => "#{@group ? 'Continuing' : 'Drawing'} a #{ramp? ? 'ramp' : 'stair'}", 'text' => hint, 'draws' => true, 'finish' => @runs.any?,
-        'back' => !@origin.nil? && !(@group && @runs.length <= 1), 'placed' => @runs.map { |q| q['n'] }.inject(0, :+) }
+        'back' => back_to? || (!@origin.nil? && !(@group && @runs.empty?)), 'placed' => @runs.map { |q| q['n'] }.inject(0, :+) }
     end
 
     def panel_action(name)

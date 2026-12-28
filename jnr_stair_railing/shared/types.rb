@@ -3,6 +3,28 @@ module JNRStairRailing
   # behave alike. Used by both Panels, which say what they work on in KIND:
   #   word, all (their objects in a model), draft (the settings of the next one)
   module Types
+    # Every type one can choose, for the pictures: [[heading, [[name, type], ...], whether it has to be added first], ...]
+    def gallery(model)
+      return unless @gallery
+      mine = store.types(model)
+      lib = library_types.reject { |k, _| mine.key?(k) }
+      ready = kernel::STARTERS.reject { |k, _| mine.key?(k) || lib.key?(k) }
+      [['In this model', mine, false], ['My library', lib, true], ['Ready-made', ready, true]].map do |head, list, add|
+        [head, list.map { |k, v| [k, *pictured(model, kernel.clean_type(v))] }, add]
+      end
+    end
+
+    # A page can add what its pictures need.
+    def pictured(_model, t) [slim(t)] end
+    def slim(t) t.reject { |k, _| k == 'shapes' || k =~ /_data\z/ } end
+
+    def library_types
+      side::Library.read('types').select { |_, v| v.is_a?(Hash) }
+    end
+
+    def kernel() side::Kernel end
+    def gallery=(on) @gallery = on ? true : false end
+
     # What the type buttons work on: the one shown, or all that are selected together.
     def picks(model)
       g = target(model)

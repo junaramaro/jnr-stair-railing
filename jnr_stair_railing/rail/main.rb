@@ -6,7 +6,7 @@ module JNRRailing
   %w[native library window common focus update types notes ifc pack].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
   Native = JNRStairRailing::Native unless const_defined?(:Native, false)
   PickTool = JNRStairRailing::PickTool unless const_defined?(:PickTool, false)
-  %w[kernel trace carry profile library store ends top_end ground reach builder line_link path_edit tools end_tool tip_tool panel parts from_parts].each { |f| require File.join(ROOT, "#{f}.rb") }
+  %w[kernel trace carry profile library store ends top_end ground reach builder line_link path_edit tools end_tool tip_tool gap_tool panel parts from_parts].each { |f| require File.join(ROOT, "#{f}.rb") }
 
   class << self
     include JNRStairRailing::Common
@@ -151,6 +151,38 @@ module JNRRailing
         next Panel.say('This railing goes round in a closed line, so its handrail has no ends.') if Store.spec(g)['source']['closed']
         g.model.select_tool(TipTool.new(g))
       end
+    end
+
+    # An opening between two points, with a gate in it or not.
+    def start_gap(gate = true)
+      with_railing("Click the railing that should get #{gate ? 'a gate' : 'an opening'}.") do |g|
+        Panel.leave(g.model)
+        g.model.select_tool(GapTool.new(g, gate))
+      end
+    end
+
+    # A handrail held by brackets. Lines that are selected are used at once.
+    def start_wall
+      model = Sketchup.active_model
+      Panel.leave(model)
+      return model.select_tool(WallRailTool.new) unless model.selection.any? { |e| e.is_a?(Sketchup::Edge) }
+      d = draft(model)
+      was = d['type']
+      d['type'] = wall_type(model)
+      add_on_lines(model, model.selection.to_a)
+    ensure
+      d['type'] = was if d && was && Store.types(model).key?(was)
+    end
+
+    # The first type that has brackets. A model without one gets the ready-made one.
+    def wall_type(model)
+      types = Store.types(model)
+      name = types.keys.find { |k| types[k]['wall']['fix'] }
+      return name if name
+      name, data = Kernel::STARTERS.find { |_, v| v['wall'] }
+      name = Panel.next_name(types, name) if types.key?(name)
+      Builder.operation(model, 'Add wall handrail type') { Store.save_types(model, types.merge(name => Kernel.clean_type(data))) || true }
+      name
     end
 
     # A type from parts the user modelled.
@@ -434,6 +466,7 @@ module JNRRailing
         m.add_item(Store.spec(g)['source']['kind'] == 'stair' ? 'Switch to the other side' : 'Flip to the other side of the line') { Panel.act('flip', nil) }
         Native.type_menu(m, Store.types(model).keys, Store.spec(g)['type']) { |n| Panel.use_type(model, n) }
         m.add_item('Drag the ends of the handrail') { start_tips }
+        m.add_item('Add a gate or opening') { start_gap }
         m.add_item('Save this railing as a new type') { Panel.act('own_type', nil) }
         sub = m.add_submenu('Rails')
         EndTool::MODES.each { |k, v| sub.add_item(v) { Panel.start_ends(model, k) } }
@@ -441,6 +474,7 @@ module JNRRailing
         m.add_item('Open to change by hand') { PathEdit.by_hand(g) }
       elsif list.length == 1 && Store.stair?(list[0])
         m.add_item('Add railing to both sides') { add_to_stair(model, list[0], %w[left right]) }
+        m.add_item('Handrail on a wall') { start_wall }
       elsif list.any? && list.all? { |x| x.is_a?(Sketchup::Edge) || x.is_a?(Sketchup::Face) }
         m.add_item('Put a railing on this') { start_draw }
       elsif FromParts.like?(list)

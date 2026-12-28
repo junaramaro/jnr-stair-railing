@@ -69,6 +69,7 @@ module JNRRailing
         'users' => Store.railings(model).count { |r| Store.spec(r)['type'] == spec['type'] }, 'limits' => Kernel::LIMITS,
         'materials' => (model.materials.map(&:name) + [Builder::COLOR, Builder::TIMBER, Builder::GLASS].map(&:first)).uniq.sort, 'lib_types' => Library.read('types').keys.sort_by(&:downcase),
         'lib_type' => library_state('types', spec['type'], type), 'profiles' => profile_list(model), 'tab' => take_tab,
+        'gallery' => gallery(model), 'ready' => Kernel::STARTERS.keys - types.keys,
         'show_profile' => (n = @show_profile; @show_profile = nil; n), 'inside' => (x = inside(model)) && (PathEdit.editing?(x) ? 'path' : 'hand'), 'focus' => x && PathEdit.editing?(x) ? JNRStairRailing::Focus.state(model) : nil, 'over' => x && PathEdit.over?(x), 'flat' => x && !x.get_attribute(DICT, PathEdit::FLAT).nil?, 'tool' => tool_state, 'toast' => take_toast,
         'selected' => g ? (g.name.empty? ? 'Railing' : g.name) : nil, 'on_stair' => src['kind'] == 'stair', 'skip' => (spec['skip'] || []).any? || !src['path'].nil?, 'changed' => !src['path'].nil?,
         'notes' => JNRStairRailing::Notes.state(g), 'any' => !g.nil? || list.any?, 'where' => g ? place(model, g, spec) : '', 'lift' => spec['lift'].to_f.round(3), 'aside' => spec['aside'].to_f.round(3), 'trimmed' => !g.nil? && Ends.any?(spec), 'over_a' => ((spec['over'] || {})['a'] || type['ext']).to_f, 'over_b' => ((spec['over'] || {})['b'] || type['ext_end']).to_f,
@@ -131,6 +132,8 @@ module JNRRailing
       when 'restore' then (g = target(model)) && edit(model, g, 'Put railing path back') { |s| Ends.bare(s).merge('skip' => [], 'source' => s['source'].reject { |k, _| k == 'path' }) }
       when 't_finish', 't_back', 't_cancel' then JNRRailing.tool.panel_action(name) if JNRRailing.tool
       when 'leave' then leave(model)
+      when 'gallery' then self.gallery = data
+      when 'gap' then JNRRailing.start_gap
       when 'use_type' then use_type(model, data.to_s)
       when 'type' then change_type(model, data['for']) { |t| put(model, t, data['path'], data['value']) }
       when 'rail_add' then change_type(model) { |t| add_rail(t) }
@@ -498,7 +501,7 @@ module JNRRailing
     end
 
     def add_type(model, wish)
-      data = Library.read('types')[wish]
+      data = Library.read('types')[wish] || Kernel::STARTERS[wish]
       return say('That type is no longer in your library.') unless data
       types = Store.types(model)
       name = wish

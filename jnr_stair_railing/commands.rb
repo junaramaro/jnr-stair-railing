@@ -89,26 +89,34 @@ module JNRStairRailing
       menu.add_item(command('Stair or ramp from a drawing', 'from', 'Make a stair or ramp from a line, or from one face for each step.', s) { s.start_from })
       menu.add_separator
       menu.add_item(change)
-      menu.add_item(command('Combine two stairs', 'combine', 'Make one stair of two. The lower one goes first.', s) { s.start_combine })
+      menu.add_item(command('Take back the last run', 'continue', 'Takes the last run off a stair or ramp, also a finished one, and goes on drawing from there.', s) { s.start_back })
       menu.add_item(command('Continue an unfinished stair', 'continue', 'Goes on drawing where a stair or ramp stopped.', s) { s.start_continue })
-      menu.add_item(command('Match railing type', 'pick', 'Copy one railing type onto other railings.', r) { model.select_tool(r::MatchTool.new) })
-      menu.add_item(command('Railing type from selected parts', 'rail', 'Reads the rails, posts, balusters and panels you modelled, and makes a railing type of them.', r) { r.start_parts })
-      menu.add_item(command('Rebuild stairs and railings', 'rail', 'Makes them all again with this version, for the cleaner lines and joints of newer versions.', r) { r.rebuild_all })
-      menu.add_item(command('Drag the ends of a handrail', 'pick', 'Makes the handrail go on past its first and last post, or not.', r) { r.start_tips })
-      { 'trim' => 'Trim or extend rails', 'split' => 'Split rails', 'join' => 'Join rails', 'stand' => 'Stand on a face', 'reach' => 'Balusters up to a face' }.each { |k, v| menu.add_item(v) { r::Panel.start_ends(model, k) } }
+      menu.add_item(command('Combine two stairs', 'combine', 'Make one stair of two. The lower one goes first.', s) { s.start_combine })
       menu.add_separator
-      menu.add_item(command('Make one component', 'panel', 'Puts a stair and its railings in one component. Inside, both can still be changed.', s) { Pack.make(model) })
-      menu.add_item(command('Save IFC file', 'panel', 'For Revit and other programs. Stairs, ramps and railings keep what they are.', s) { Ifc.save(model) })
-      menu.add_item(command('Save a list of all stairs and railings', 'panel', 'With their sizes, status, codes and costs, for Excel.', s) { Notes.save_list(model) })
+      ends = menu.add_submenu('Check and finish')
+      s::FINISH.each { |k, v| ends.add_item(command(v[0], 'panel', v[1], s) { s.finish(k) }) }
+      # What is used less often is one step further away.
+      more = menu.add_submenu('More for railings')
+      more.add_item(command('Handrail on a wall', 'rail', 'A handrail with brackets and no posts, along a stair, a ramp or a line.', r) { r.start_wall })
+      more.add_item(command('Add a gate or opening', 'rail', 'Click two points on a railing. It gets a post on both sides, and a gate if you want.', r) { r.start_gap })
+      more.add_item(command('Match railing type', 'pick', 'Copy one railing type onto other railings.', r) { model.select_tool(r::MatchTool.new) })
+      more.add_item(command('Railing type from selected parts', 'rail', 'Reads the rails, posts, balusters and panels you modelled, and makes a railing type of them.', r) { r.start_parts })
+      more.add_item(command('Drag the ends of a handrail', 'pick', 'Makes the handrail go on past its first and last post, or not.', r) { r.start_tips })
+      { 'trim' => 'Trim or extend rails', 'split' => 'Split rails', 'join' => 'Join rails', 'stand' => 'Stand on a face', 'reach' => 'Balusters up to a face' }.each { |k, v| more.add_item(v) { r::Panel.start_ends(model, k) } }
+      share = menu.add_submenu('Save and share')
+      share.add_item(command('Make one component', 'panel', 'Puts a stair and its railings in one component. Inside, both can still be changed.', s) { Pack.make(model) })
+      share.add_item(command('Save IFC file', 'panel', 'For Revit and other programs. Stairs, ramps and railings keep what they are.', s) { Ifc.save(model) })
+      share.add_item(command('Save a list of all stairs and railings', 'panel', 'With their sizes, status, codes and costs, for Excel.', s) { Notes.save_list(model) })
+      own = menu.add_submenu('Set up and repair')
+      own.add_item(command('Profiles', 'profile', 'Make your own nosing, rail, post and slab edge shapes from drawn faces.', s) { Window.profiles })
+      own.add_item('Pick bottom and top heights') { s.start_elevations }
+      tips = own.add_item('Show tips on the screen') { Native.tips = !Native.tips?; model.active_view.invalidate }
+      own.set_validation_proc(tips) { Native.tips? ? MF_CHECKED : MF_UNCHECKED } if own.respond_to?(:set_validation_proc)
+      own.add_item('Update from file') { Update.ask }
       menu.add_separator
       menu.add_item(panel)
-      menu.add_item(command('Profiles', 'profile', 'Make your own nosing, rail, post and slab edge shapes from drawn faces.', s) { Window.profiles })
-      menu.add_item('Pick bottom and top heights') { s.start_elevations }
-      menu.add_separator
-      tips = menu.add_item('Show tips on the screen') { Native.tips = !Native.tips?; model.active_view.invalidate }
-      menu.set_validation_proc(tips) { Native.tips? ? MF_CHECKED : MF_UNCHECKED } if menu.respond_to?(:set_validation_proc)
+      menu.add_item(command('Rebuild stairs and railings', 'rail', 'Makes them all again with this version, for the cleaner lines and joints of newer versions.', r) { r.rebuild_all })
       menu.add_item(help)
-      menu.add_item('Update from file') { Update.ask }
 
       bar.restore
       bar.show if bar.get_last_state == TB_NEVER_SHOWN

@@ -261,9 +261,13 @@ module JNRRailing
     # Moves the path sideways and lays it over the stair. => parts for Kernel.layout.
     # A part that can not be walked raises, unless loose is given: then it is left out and named there.
     def drape(host, legs, off, loose = nil)
-      legs.each_cons(2) { |a, b| raise 'The path turns back on itself.' if K.dot(K.unit(K.sub(a['b'], a['a'])), K.unit(K.sub(b['b'], b['a']))) < -0.98 }
+      way = lambda { |a, b| K.dot(K.unit(K.sub(a['b'], a['a'])), K.unit(K.sub(b['b'], b['a']))) }
+      legs.each_cons(2) { |a, b| raise 'The path turns back on itself.' if way[a, b] < -0.98 && !a['x'] && !b['x'] }
       list = parts(host)
-      moved = K.pieces(legs.map { |l| { 'a' => l['a'] + [0.0], 'b' => l['b'] + [0.0], 'k' => 'line', 'from' => l } }, off, false)
+      # Over an opening nothing is built, so what is on both sides of it has no corner there.
+      moved = legs.slice_when { |a, b| (a['x'] || b['x']) && way[a, b] < -0.7 }.flat_map do |some|
+        K.pieces(some.map { |l| { 'a' => l['a'] + [0.0], 'b' => l['b'] + [0.0], 'k' => 'line', 'from' => l } }, off, false)
+      end
       raise 'The path is too short for this offset.' if moved.empty?
       out = moved.flat_map do |m|
         leg = m[:s]['from']

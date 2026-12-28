@@ -43,6 +43,13 @@ module JNRStairRailing
       @dialog.show
     end
 
+    # Whether the panel shows every setting, or what most people need. Kept for this computer.
+    def all?() Sketchup.read_default('JNR_Stair', 'panel_all', false) == true end
+
+    def all=(on)
+      Sketchup.write_default('JNR_Stair', 'panel_all', on == true)
+    end
+
     # The Profiles tab, on the page that is in use.
     def profiles
       now = subject
@@ -52,6 +59,7 @@ module JNRStairRailing
     def act(side, name, data)
       return Native.help if side == 'window' && name == 'help'
       return @page = data.to_s if side == 'window' && name == 'page' && sides.key?(data.to_s)
+      return self.all = data if side == 'window' && name == 'all'
       mod = sides[side == 'window' ? page : side]
       return unless mod && Sketchup.active_model
       begin
@@ -95,7 +103,7 @@ module JNRStairRailing
           # There is no model while SketchUp closes, and on a Mac also when every window is closed.
           if open? && Sketchup.active_model
             follow
-            data = JSON.generate(sides[page]::Panel.state.merge('units' => Units.now)).gsub('</', '<\/').gsub("\u2028", ' ').gsub("\u2029", ' ')
+            data = JSON.generate(sides[page]::Panel.state.merge('units' => Units.now, 'all' => all?)).gsub('</', '<\/').gsub("\u2028", ' ').gsub("\u2029", ' ')
             @dialog.execute_script("page(#{page.to_json},#{data})")
           end
         rescue StandardError => e

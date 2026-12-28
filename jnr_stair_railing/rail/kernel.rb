@@ -12,7 +12,8 @@ module JNRRailing
       'rails' => [RAIL],
       'bal' => { 'mode' => 'none', 'count' => 2, 'space' => 120.0, 'on' => 'floor', 'lo' => 0.0, 'to' => 'top', 'hi' => 0.0, 'parts' => [{ 'shape' => 'Bar round 16' }], 'mat' => '' },
       'post' => { 'shape' => 'Post round 48', 'comp' => '', 'mid_shape' => '', 'mid_comp' => '', 'mid_up' => 0.0, 'ends' => true, 'corners' => true, 'slopes' => true, 'max' => 1500.0, 'up' => 0.0, 'stand' => 'land', 'mat' => '' },
-      'fill' => { 'kind' => 'none', 't' => 10.0, 'gap' => 40.0, 'low' => 80.0, 'high' => 60.0, 'comp' => '', 'mat' => '' }
+      'fill' => { 'kind' => 'none', 't' => 10.0, 'gap' => 40.0, 'low' => 80.0, 'high' => 60.0, 'comp' => '', 'mat' => '' },
+      'wall' => { 'fix' => false, 'max' => 1000.0, 'mat' => '' } # brackets that hold the top rail to the wall its line is on
     }.freeze
     LIMITS = { 'offset' => [-500, 2000], 'drop' => [0, 2000], 'ext' => [0, 1000], 'ext_end' => [0, 1000], 'tip_down' => [80, 1000], 'h' => [20, 3000], 'off' => [-500, 500], 'n' => [1, 40],
                'step' => [10, 1000], 'count' => [1, 8], 'space' => [30, 5000], 'max' => [0, 10_000], 'up' => [-500, 1000], 'mid_up' => [-500, 1000], 't' => [2, 200],
@@ -34,7 +35,8 @@ module JNRRailing
                                'fill' => { 'kind' => 'panel' } },
       'Flat bar 900' => { 'corner' => 'mitre', 'rails' => [{ 'shape' => 'Rail flat bar 50 x 10', 'h' => 900.0 }, { 'shape' => 'Rail flat bar 50 x 10', 'h' => 130.0 }],
                           'bal' => { 'mode' => 'space', 'space' => 110.0, 'on' => 'rail', 'parts' => [{ 'shape' => 'Bar square 16' }] },
-                          'post' => { 'shape' => 'Post square 50', 'max' => 0.0 } }
+                          'post' => { 'shape' => 'Post square 50', 'max' => 0.0 } },
+      'Wall handrail 900' => { 'offset' => 75.0, 'rails' => [{ 'shape' => 'Rail round 42', 'h' => 900.0 }], 'post' => { 'shape' => '' }, 'wall' => { 'fix' => true, 'max' => 1000.0 } }
     }.freeze
 
     # ---------- types ----------
@@ -65,7 +67,7 @@ module JNRRailing
       # Before 2.8 both ends had one number.
       t['ext_end'] = tidy_value('ext_end', h.key?('ext_end') ? h['ext_end'] : t['ext'], 0.0)
       t['rails'] = (t['rails'].is_a?(Array) ? t['rails'] : []).first(30).map { |r| tidy_part(r, RAIL) }
-      %w[bal post fill].each { |k| t[k] = tidy_part(h[k], TYPE[k]) }
+      %w[bal post fill wall].each { |k| t[k] = tidy_part(h[k], TYPE[k]) }
       # Before 2.9 both ends had one switch.
       own = h['post'].is_a?(Hash) ? h['post'] : {}
       %w[first last].each { |k| t['post'][k] = own.key?(k) ? (own[k] ? true : false) : t['post']['ends'] }
@@ -523,10 +525,41 @@ module JNRRailing
         out['rails'] = out['rails'].flat_map { |l| part_in_posts(l, some, post_size(type, sizes, some[0]['mid']), sizes[type['rails'][l['rail']]['shape']]) }
       end
       later.each(&:call)
+      # With a rail almost on the floor there is no room for a post under it.
+      out['posts'].reject! do |v|
+        half = (post_size(type, sizes, v['mid']) || [40.0, 40.0])[1] / 2
+        v['z1'] - v['z0'] - [v['m0'], v['m1']].map { |m| (m.is_a?(Array) ? m[1] : m.to_f).abs * half }.inject(:+) < 1
+      end
+      out['brackets'] = brackets(chains, type, sizes, inset, (type['offset'] + more['aside'].to_f) * sign > 0 ? -1 : 1)
       out['rails'] = out['rails'].flat_map { |l| smoothed(l, sizes[type['rails'][l['rail']]['shape']] || [40.0, 40.0]) }
-      n = out['posts'].length + out['bars'].length + out['panels'].length
+      n = out['posts'].length + out['bars'].length + out['panels'].length + out['brackets'].length
       raise "This railing would need #{n} pieces. Use a wider spacing or a shorter path." if n > MAX_PARTS
       out
+    end
+
+    BRACKET = 20.0 # a rail nearer to the wall than this has no room for brackets
+
+    # The brackets under the top rail, evenly spread: { 'p' => under the rail, 'd' => along it, 'to' => towards the wall }
+    def brackets(chains, type, sizes, far, side)
+      return [] unless type['wall']['fix'] && far >= BRACKET
+      top = type['rails'].max_by { |r| r['h'] + (r['n'] - 1) * r['step'] }
+      return [] unless top
+      _, tall = sizes[top['shape']] || [40.0, 40.0]
+      h = top['h'] + (top['n'] - 1) * top['step']
+      space = [type['wall']['max'], 200.0].max
+      chains.flat_map do |ch|
+        long = ch.map { |c| c[:len] }.inject(0.0, :+)
+        from = [250.0, long / 4].min
+        n = [((long - 2 * from) / space - 0.001).ceil, 1].max
+        (0..n).map do |i|
+          t = from + (long - 2 * from) * i / n
+          c = ch.find { |x| t <= x[:len] + 1e-6 || (t -= x[:len]) && false } || ch.last
+          t = [t, c[:len]].min
+          k = c[:len] < 1e-6 ? 0.0 : (c[:zb] - c[:za]) / c[:len]
+          l = left(c[:d])
+          { 'p' => spot(c, t) + [line_at(c, t) + h - tall * Math.sqrt(1 + k * k)], 'd' => c[:d], 'to' => [l[0] * side, l[1] * side], 'far' => far }
+        end
+      end
     end
 
     # How each end of the handrail goes down: { 'a' => { way:, down:, least: } }. least: how far past the post it has
