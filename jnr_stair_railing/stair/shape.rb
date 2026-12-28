@@ -335,13 +335,21 @@ module JNRStair
       parts(lay).map do |name, ids|
         faces = []
         risers = []
+        across = %i[top low].map { |w| [w, ids.map { |i| ruled(list[i], list[i][w]) ? twist(list[i], list[i][w]) : 1 }.max] }.to_h
         ids.each_with_index do |i, k|
           s = list[i]
-          faces.concat(skin(heights(s, s[:top])))
-          faces.concat(skin(heights(s, s[:low])).map(&:reverse))
-          %i[right left].each do |w|
-            a, b = w == :right ? [0, 1] : [1, 0]
-            wall(faces, s[w], s[:low][a], s[:low][b], s[:top][a], s[:top][b])
+          top = ruled(s, s[:top])
+          low = ruled(s, s[:low])
+          on = lambda { |w| [k.positive? && meets?(list[i - 1], s, w), k < ids.length - 1 && meets?(s, list[i + 1], w)] }
+          faces.concat(top ? strips(s, s[:top], top, across[:top], on[:top]) : skin(heights(s, s[:top])))
+          faces.concat((low ? strips(s, s[:low], low, across[:low], on[:low]) : skin(heights(s, s[:low]))).map(&:reverse))
+          if top || low
+            sides(faces, s, top || [], low || [])
+          else
+            %i[right left].each do |w|
+              a, b = w == :right ? [0, 1] : [1, 0]
+              wall(faces, s[w], s[:low][a], s[:low][b], s[:top][a], s[:top][b])
+            end
           end
           z = k.zero? ? s[:low][0] : list[i - 1][:top][1]
           n = faces.length
@@ -354,6 +362,108 @@ module JNRStair
           wall(faces, s[:out], s[:low][1], s[:low][1], s[:top][1], s[:top][1]) if k == ids.length - 1
         end
         [name, stitch(faces), risers]
+      end
+    end
+
+    TURN = 8.0 * Math::PI / 180 # a twisted surface is divided at least this finely
+
+    # Under a step that turns, the surface is twisted: level from side to side everywhere, but not flat. It is made
+    # of narrow strips across, that turn with the step. => how far along the sides they are divided, or nil when
+    # the surface is flat, or a side is too short for it.
+    def ruled(s, zs)
+      return if (zs[0] - zs[1]).abs < 0.01 || s[:in].length != 2 || s[:out].length != 2 || [s[:left], s[:right]].any? { |c| long(c) < 1 }
+      a, b = [s[:in], s[:out].reverse].map { |l| K.sub(l[1], l[0]) }
+      turn = Math.atan2(K.cross(a, b).abs, K.dot(a, b))
+      bent = [s[:left], s[:right]].any? { |c| c.length > 2 }
+      return if turn < 1e-4 && !bent
+      ends = [s[:right], s[:left].reverse].map { |c| shares(c) }
+      return if ends.any? { |l| l.each_cons(2).any? { |t, u| u - t < 2 * SNAP } }
+      cuts = ends.flatten.sort.each_with_object([]) { |t, o| o << t if o.empty? || t - o[-1] > SNAP }
+      cuts[-1] = 1.0
+      n = [(turn / TURN).ceil, 1].max
+      cuts.each_cons(2).flat_map { |t, u| m = [((u - t) * n - 0.01).ceil, 1].max; m.times.map { |k| t + (u - t) * k / m } } + [1.0]
+    end
+
+    SNAP = 0.004 # corners of the two sides this close to each other, as a share of their length, make one line across
+
+    # How far along a line each of its corners is, from 0 to 1.
+    def shares(c)
+      l = long(c)
+      sum = 0.0
+      [0.0] + c.each_cons(2).map { |p, q| (sum += dist(p, q)) / l }.tap { |o| o[-1] = 1.0 }
+    end
+
+    # Where strips divided like this meet a side: [share, place, which corner of the side it is or nil].
+    def spots(c, cuts)
+      at = shares(c)
+      cuts.map do |t|
+        k = at.each_index.min_by { |i| (at[i] - t).abs }
+        next [t, c[k], k] if (at[k] - t).abs <= SNAP + 1e-9
+        i = (0...at.length - 1).find { |x| t < at[x + 1] }
+        [t, K.add(c[i], K.sub(c[i + 1], c[i]), (t - at[i]) / (at[i + 1] - at[i])), nil]
+      end
+    end
+
+    # Near the middle of a turn the surface is much steeper than at the outside. => in how many pieces a strip is
+    # divided from side to side, so that it goes from one to the other little by little.
+    def twist(s, zs)
+      a, b = [s[:left], s[:right]].map { |c| Math.atan((zs[1] - zs[0]).abs / long(c)) }
+      [[((a - b).abs / STEEP).ceil, 1].max, 5].min
+    end
+
+    STEEP = 10.0 * Math::PI / 180
+
+    # Does the twisted surface of one step go on into the next, along the same line?
+    def meets?(a, b, w)
+      ruled(a, a[w]) && ruled(b, b[w]) && (a[w][1] - b[w][0]).abs < 0.01 &&
+        a[:out].reverse.zip(b[:in]).all? { |p, q| dist(p, q) < 0.01 }
+    end
+
+    # The strips themselves, seen from above. on: does the surface go on before it and after it?
+    def strips(s, zs, cuts, wide = 1, on = [false, false])
+      left, right = [s[:left].reverse, s[:right]].map { |c| spots(c, cuts).map { |t, p, _| p + [zs[0] + (zs[1] - zs[0]) * t] } }
+      last = cuts.length - 1
+      rows = left.zip(right).each_with_index.map do |(l, r), i|
+        # A line that a flat or upright face stands against stays in one piece.
+        n = (i.zero? && !on[0]) || (i == last && !on[1]) ? 1 : wide
+        (0..n).map { |k| k.zero? ? l : k == n ? r : 3.times.map { |x| l[x] + (r[x] - l[x]) * k / n } }
+      end
+      rows.each_cons(2).flat_map { |a, b| between(a, b) }
+    end
+
+    # Triangles between two lines, each with its own number of points, from left to right.
+    def between(a, b)
+      i = j = 0
+      out = []
+      while i < a.length - 1 || j < b.length - 1
+        # The shorter of the two ways to go on lies closest to the real surface.
+        first = if i == a.length - 1 then false
+                elsif j == b.length - 1 then true
+                elsif a.length == b.length && i != j then i < j
+                elsif a.length == b.length then dist(a[i + 1], b[j]) < dist(a[i], b[j + 1])
+                else (i + 1.0) / (a.length - 1) <= (j + 1.0) / (b.length - 1)
+                end
+        out << (first ? [a[i], a[i + 1], b[j]] : [a[i], b[j + 1], b[j]])
+        first ? i += 1 : j += 1
+      end
+      out
+    end
+
+    # The sides under and over such strips: one face for each straight piece, with a corner wherever a strip ends.
+    def sides(faces, s, top, low)
+      { right: s[:right], left: s[:left].reverse }.each do |w, c|
+        at = shares(c)
+        line = lambda do |cuts, zs, k|
+          z = lambda { |t| [zs[0] + (zs[1] - zs[0]) * t] }
+          next [c[k] + z[at[k]], c[k + 1] + z[at[k + 1]]] if cuts.empty?
+          all = spots(c, cuts)
+          all[all.index { |x| x[2] == k }..all.index { |x| x[2] == k + 1 }].map { |t, p, _| p + z[t] }
+        end
+        (0...c.length - 1).each do |k|
+          f = line[low, s[:low], k] + line[top, s[:top], k].reverse
+          f = f.each_with_index.reject { |p, i| q = f[i - 1]; dist(p, q) < 0.01 && (p[2] - q[2]).abs < 0.02 }.map(&:first)
+          faces << (w == :right ? f : f.reverse) if f.length > 2
+        end
       end
     end
 
@@ -470,11 +580,68 @@ module JNRStair
       [nil, tight && tight[0] < HEAD ? "Only #{tight[0].round} mm of headroom above step #{tight[1] + 1}." : nil]
     end
 
-    # For railings: both edges as [from, to, height at from, height at to, surface or nil], going up,
+    BEND = Math.cos(25 * Math::PI / 180) # less than this is part of a curve, more is a corner
+
+    # Where steps turn, a rail goes straight from corner to corner instead of bending at every step. It is never
+    # lower than the steps ask for. Changes the heights in the list.
+    def even(list, turns, rise, going)
+      way = lambda { |q| v = K.sub(q[1], q[0]); l = [dist(q[0], q[1]), 1e-9].max; [v[0] / l, v[1] / l] }
+      list.each_index.slice_when { |i, j| turns[i] != turns[j] }.select { |ids| turns[ids[0]] }.each do |ids|
+        legs = ids.slice_when { |i, j| K.dot(way[list[i]], way[list[j]]) < BEND }.to_a
+        next if legs.length < 2
+        long = legs.map { |leg| leg.map { |i| dist(list[i][0], list[i][1]) } }
+        total = long.flatten.inject(:+)
+        if list[ids[-1]][3] - list[ids[0]][2] > total * 1.2 && total < going * 4
+          newels(list, legs, long, rise / going)
+        else
+          straight(list, legs, long, rise)
+        end
+      end
+    end
+
+    # The outside of the turn.
+    def straight(list, legs, long, rise)
+      from = list[legs[0][0]][2]
+      legs.each_with_index do |leg, n|
+        sum = 0.0
+        at = long[n].map { |v| sum += v }
+        zs = leg.map { |i| list[i][3] }
+        # A corner goes up a little when a straight rail would pass too low over a step on its way there.
+        to = n == legs.length - 1 ? zs[-1] : [zs[-1], *leg.each_index.map { |k| from + (zs[k] - from) * sum / at[k] }].max
+        to = zs[-1] if to - zs[-1] > rise / 2
+        line = at.map { |v| from + (to - from) * v / sum }
+        fits = line.zip(zs).all? { |a, b| a > b - 0.5 && a < b + rise * 0.75 }
+        leg.each_with_index do |i, k|
+          list[i][2] = (k.zero? ? from : list[leg[k - 1]][3]).round(3)
+          list[i][3] = (fits ? line[k] : k == leg.length - 1 ? to : zs[k]).round(3)
+          list[i][5] = [leg[0], 'line'] if fits
+        end
+        from = to
+      end
+    end
+
+    # The inside of a tight turn: the rail keeps the slope of the stair up to a post in the corner, and goes on
+    # from it higher up.
+    def newels(list, legs, long, slope)
+      legs.each_with_index do |leg, n|
+        l = long[n].inject(:+)
+        a, b = list[leg[0]][2], list[leg[-1]][3]
+        z = n.zero? ? a : n == legs.length - 1 ? b - l * slope : (a + b - l * slope) / 2
+        leg.each_with_index do |i, k|
+          list[i][2] = z.round(3)
+          z += long[n][k] * slope
+          list[i][3] = z.round(3)
+          list[i][5] = [leg[0], n.zero? ? 'first' : n == legs.length - 1 ? 'last' : 'mid', slope.round(6)]
+        end
+      end
+    end
+
+    # For railings: both edges as [from, to, height at from, height at to, surface or nil, straight part or nil], going up,
     # and every step with its front and back.
     def host(lay)
       g = lay['going']
       sides = { 'left' => [], 'right' => [] }
+      turns = { 'left' => [], 'right' => [] } # which pieces belong to a step that turns
       rnd = lambda { |p| p.map { |v| v.round(3) } }
       steps = lay['shape'].map do |s|
         a, b = s[:top]
@@ -487,7 +654,7 @@ module JNRStair
             next
           end
           # On a landing the line stays level until the last step's length.
-          flat = s[:land] || l > g * 2.2 ? [l - g, 0.0].max : 0.0
+          flat = s[:land] ? [l - g, 0.0].max : 0.0
           sum = 0.0
           at = lambda { |u| a + (u <= flat ? 0.0 : s[:up] * (u - flat) / (l - flat)) }
           c.each_cons(2) do |p, q|
@@ -497,10 +664,12 @@ module JNRStair
             cuts.each_cons(2) { |u, v| sides[k] << [rnd[K.add(p, K.sub(q, p), (u - sum) / k2)], rnd[K.add(p, K.sub(q, p), (v - sum) / k2)], at[u].round(3), at[v].round(3), a.round(3)] }
             sum += k2
           end
+          turns[k].concat([!s[:land] && (l > g * 1.3 || l < g * 0.7)] * (sides[k].length - turns[k].length))
         end
         poly = (s[:in] + s[:right][1..-1] + s[:out][1..-1] + s[:left][1..-1])[0..-2]
         { 'poly' => poly.map(&rnd), 'z' => [a.round(3), b.round(3)], 'up' => s[:up].round(3), 'in' => s[:in].map(&rnd), 'out' => s[:out].map(&rnd), 'land' => s[:land] }
       end
+      sides.each { |k, l| even(l, turns[k], lay['riser'], g) } unless lay['ramp']
       { 'form' => 'shape', 'ramp' => lay['ramp'], 'riser' => lay['riser'], 'going' => g, 'width' => lay['width'], 'runs' => [], 'landings' => [], 'sides' => sides, 'steps' => steps }
     end
   end

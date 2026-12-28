@@ -19,7 +19,7 @@ module JNRStair
     def enableVCB?() true end
 
     def status
-      Sketchup.status_text = "#{hint}  |  #{keys}"
+      Sketchup.status_text = JNRStairRailing::Units.text("#{hint}  |  #{keys}")
       return if hint == @told
       @told = hint
       Panel.refresh
@@ -57,6 +57,7 @@ module JNRStair
     # A short text beside the cursor. Red when it can not be done.
     def note(view, text, bad)
       return unless @xy && text && !text.empty?
+      text = JNRStairRailing::Units.text(text)
       rows = text.split("\n")
       wide = rows.map(&:length).max * 7 + 14
       # Kept inside the window.

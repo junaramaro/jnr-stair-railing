@@ -15,6 +15,7 @@ module JNRStairRailing
       @ext ||= Sketchup.extensions.find { |e| e.name == TITLE }
       # A new message takes the place of the last one.
       @note.dismiss if @note && @note.respond_to?(:dismiss) rescue nil
+      text = Units.text(text)
       note = UI::Notification.new(@ext, text)
       note.show
       @note = keep ? nil : note # and it stays reachable, or Ruby would clear it away
@@ -36,7 +37,7 @@ module JNRStairRailing
     # An explanation that is only needed the first few times. After that the status bar has it.
     def teach(key, text)
       n = Sketchup.read_default(KEYS, "told_#{key}", 0).to_i
-      Sketchup.status_text = text
+      Sketchup.status_text = Units.text(text)
       return if n >= 5
       Sketchup.write_default(KEYS, "told_#{key}", n + 1)
       notify(text)
@@ -48,6 +49,7 @@ module JNRStairRailing
     def coach(view, main, keys)
       return if main.to_s.empty? || !tips?
       wide = [[(view.vpwidth - 60) / 7, 40].max, 92].min
+      main, keys = [main, keys].map { |t| Units.text(t) }
       rows = wrap(main, wide).map { |t| [t, true] } + wrap(keys.to_s.gsub('   ', '    '), wide).map { |t| [t, false] }
       w = rows.map { |t, b| t.length * (b ? 7.4 : 6.6) }.max + 24
       h = rows.length * 18 + 14
@@ -108,7 +110,7 @@ module JNRStairRailing
 
     def activate
       @owner.tool = self
-      Sketchup.status_text = @text
+      Sketchup.status_text = Units.text(@text)
       Window.refresh
       Sketchup.active_model.active_view.invalidate
     end

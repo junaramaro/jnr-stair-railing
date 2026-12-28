@@ -30,7 +30,7 @@ module JNRStairRailing
     def names(g, type)
       note = Notes.of(g)
       name(g, g.name, [type, note['status'], note['code'], note['text']].reject { |t| t.to_s.empty? }.join(', '))
-      g.entities.grep(Sketchup::Group).each { |x| name(x, "#{g.name} #{x.name}") }
+      g.entities.grep(Sketchup::Group).each { |x| name(x, x.name) }
     end
 
     # Called when a stair or ramp was built, inside that step.
@@ -118,15 +118,17 @@ module JNRStairRailing
       text.scan(/^#\d+ = IFCRELDEFINESBYPROPERTIES\('[^']*', #\d+, \$, \$, \(#(\d+)\), #(\d+)\)/n) { |of, set| what, v = sets[set]; said[of][what] = v if v }
       used = Hash.new(0)
       kinds = {}
+      home = homes(text, said)
       out = text.gsub(/^#(\d+) = (IFC\w+)\(#{BLANK}, (#\d+), '((?:[^']|'')*)', '((?:[^']|'')*)'/n) do
         id, kind, owner, name, about = $1, $2, $3, $4, $5
         name = said[id]['Name'] || name
+        name = "#{said[home[id]]['Name']} #{name}" if home[id]
         about = said[id]['Description'] || (about == 'Description of Object' ? nil : about)
         kinds[id] = [kind, name]
         n = used[[kind, name]] += 1
         "##{id} = #{kind}('#{guid("#{kind}|#{name}|#{n}")}', #{owner}, '#{name}', #{about ? "'#{about}'" : '$'}"
       end
-      gather(typed(bare(out)), kinds)
+      gather(typed(bare(out)), kinds, home)
     end
 
     # A stair has no faces of its own, only its parts have. The empty shape that is written for it is not allowed.
@@ -147,25 +149,34 @@ module JNRStairRailing
     # The kind of stair has to be filled in, if only to say that nobody did.
     def typed(text) text.gsub(/^(#\d+ = IFC(?:STAIR|RAMP)\(.*, )\$\);/n) { "#{$1}.NOTDEFINED.);" } end
 
+    # Which stair each part is in: { part => stair }. Two storeys can share the same part, so its name does not
+    # tell. The order does: the parts of a stair are written right before it.
+    def homes(text, said)
+      out = {}
+      mine = []
+      text.scan(/^#(\d+) = (IFC\w+)\(#{BLANK}/n) do |id, kind|
+        name = said[id]['Name'].to_s
+        if %w[IFCSTAIR IFCRAMP].include?(kind)
+          mine.each { |k| out[k] = id } unless name.empty?
+          mine = []
+        elsif PARTS.any? { |p, _, _| name =~ p } then mine << id
+        else mine = []
+        end
+      end
+      out
+    end
+
     # The parts of a stair belong to the stair, and not straight to the storey.
-    def gather(text, kinds)
-      stairs = kinds.select { |_, (k, _)| %w[IFCSTAIR IFCRAMP].include?(k) }
+    def gather(text, kinds, home)
       last = text.scan(/^#(\d+) = /n).map { |m| m[0].to_i }.max
       owner = text[/^#(\d+) = IFCOWNERHISTORY/n, 1]
-      return text unless last && owner
-      more = []
-      taken = []
-      stairs.each do |id, (_, name)|
-        next if name == 'Object' || stairs.count { |_, (_, n)| n == name } > 1
-        own = kinds.select { |k, (_, n)| k != id && n.start_with?("#{name} ") }.keys
-        next if own.empty?
-        taken.concat(own)
-        more << "##{last += 1} = IFCRELAGGREGATES('#{guid("parts|#{name}")}', ##{owner}, $, $, ##{id}, (#{own.map { |k| "##{k}" }.join(', ')}));"
+      return text unless last && owner && home.any?
+      more = home.keys.group_by { |k| home[k] }.map do |id, own|
+        "##{last += 1} = IFCRELAGGREGATES('#{guid("parts|#{kinds[id][1]}|#{id}")}', ##{owner}, $, $, ##{id}, (#{own.map { |k| "##{k}" }.join(', ')}));"
       end
-      return text if more.empty?
       text = text.gsub(/^(#\d+ = IFCRELCONTAINEDINSPATIALSTRUCTURE\([^(]*\()([^)]*)(\))/n) do
         a, list, b = $1, $2, $3
-        a + list.split(',').map(&:strip).reject { |k| taken.include?(k.delete('#')) }.join(', ') + b
+        a + list.split(',').map(&:strip).reject { |k| home.key?(k.delete('#')) }.join(', ') + b
       end
       at = text.rindex('ENDSEC;')
       text[0...at] + more.join("\r\n") + "\r\n" + text[at..-1]

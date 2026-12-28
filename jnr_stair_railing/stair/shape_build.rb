@@ -7,7 +7,7 @@ module JNRStair
     def parts(ents, pool, kept, lay, type, mats, nosing)
       # The loose steps of a steel or wood winding stair are of one material all round.
       mats = mats.merge('mat_struct' => mats['mat_tread'], 'mat_riser' => mats['mat_tread'], 'post' => Builder.material(ents.model, type, 'mat_sup')) if lay['wound'] && Kernel.built?(type)
-      made = lay['wound'] && Kernel.built?(type) ? wound(lay, type, Store.shape(ents.model, type, 'sup_np')) : { solids: Shape.solids(lay), more: [] }
+      made = lay['wound'] && Kernel.built?(type) ? wound(lay, type, Store.shape(ents.model, type, 'sup_np')) : { solids: Shape.solids(lay), more: [], steps: lay }
       made[:solids].each do |name, faces, risers|
         g = Builder.part(ents, pool, kept, name)
         fill(g.entities, faces)
@@ -17,11 +17,23 @@ module JNRStair
         g = Builder.part(ents, pool, kept, name)
         fill(g.entities, faces)
         g.entities.grep(Sketchup::Face).each { |f| f.material = mats[mat] }
+        hide_joint(g.entities, name)
       end
       column(Builder.part(ents, pool, kept, 'Column'), lay['column'], mats) if lay['column']
-      trims(lay, type, nosing).each do |name, solid, mat|
+      trims(made[:steps], type, nosing, made[:more].any? ? held(lay, type) : []).each do |name, solid, mat|
         g = Builder.part(ents, pool, kept, name)
         SlabBuild.sweep(g.entities, solid, mats[mat] || mats['mat_struct'])
+      end
+    end
+
+    # A bracket stands on its beam and is as wide, so together they look like one plate. The lines between them go.
+    def hide_joint(ents, name)
+      return unless name =~ /bracket|carriage|Middle/
+      way = name =~ /bracket/ ? -1 : 1
+      ents.grep(Sketchup::Edge).each do |e|
+        next unless e.faces.length == 2
+        z = e.faces.map { |f| f.normal.z * way }
+        e.hidden = true if z.max > 0.3 && z.max < 0.9999 && z.min.abs < 0.05
       end
     end
 
@@ -32,7 +44,7 @@ module JNRStair
     end
 
     # The steps of a steel or wood winding stair, between its stringers, and what else there is.
-    # => { :solids => as Shape.solids, :more => [[name, faces, material], ...] }
+    # => { :solids => as Shape.solids, :more => [[name, faces, material, length], ...], :steps => the steps as they are made }
     def wound(lay, type, prof)
       spec = lay['spec']
       s = Assembled.sizes(lay, type, prof)
@@ -41,20 +53,102 @@ module JNRStair
       inner = on.empty? ? lay : Shape.layout(Wind.inside(spec, type, *take), type)
       more = on.map do |k|
         half = %w[left right].map { |q| q == k ? s[:wide] / 2 : 0.0 }
-        line = Shape.layout(Wind.inside(spec, type, *half), type)['shape'].each_with_index.flat_map do |t, i|
-          side = k == 'left' ? t[:left].reverse : t[:right]
-          z = (i + 1) * lay['riser']
-          Shape.slide(side, z, z + lay['riser'])
-        end
-        pts = line.each_with_object([]) { |p, o| o << p[0, 2] + [p[2] + s[:up]] if o.empty? || Shape.dist(p, o[-1]) > 1 }
-        faces = upright(pts, s[:out], Math.sqrt(1 + s[:k]**2)).flat_map { |f| flat?(f) ? [f] : [f.first(3), [f[0], f[2], f[3]]] }
-        faces = Assembled.above(faces, s[:foot])
-        turned = lambda { |list| list.map { |f| f.reverse.map { |p| [p[0], p[1], -p[2]] } } }
-        faces = turned[Assembled.above(turned[faces], -s[:top])] if s[:top] && faces.any?
-        ["#{k.capitalize} stringer", Assembled.weld(faces), 'post']
+        pts = joined(along(Shape.layout(Wind.inside(spec, type, *half), type), k, lay['riser']).flatten(1), s[:up])
+        ["#{k.capitalize} stringer", trimmed(upright(pts, s[:out], Math.sqrt(1 + s[:k]**2)), s), 'post', length(pts)]
       end
+      more += beams(lay, type, s)
       more += closed(inner, s) if s[:rt] > 0
-      { solids: Shape.solids(inner), more: more.reject { |m| m[1].empty? } }
+      { solids: Shape.solids(inner), more: more.reject { |m| m[1].empty? }, steps: inner }
+    end
+
+    # One side of every step as a list of points, climbing from the front of the step to that of the next.
+    def along(lay, side, rise)
+      lay['shape'].each_with_index.map { |t, i| Shape.slide(side == 'left' ? t[:left].reverse : t[:right], (i + 1) * rise, (i + 2) * rise) }
+    end
+
+    def joined(line, up) line.each_with_object([]) { |p, o| o << p[0, 2] + [p[2] + up] if o.empty? || Shape.dist(p, o[-1]) > 1 } end
+    def length(pts) pts.each_cons(2).map { |a, b| Math.sqrt(3.times.map { |k| (b[k] - a[k])**2 }.inject(:+)) }.inject(0.0, :+) end
+
+    # Flat faces, cut off at the floors.
+    def trimmed(faces, s)
+      faces = faces.flat_map { |f| flat?(f) ? [f] : [f.first(3), [f[0], f[2], f[3]]] }
+      faces = Assembled.above(faces, s[:foot])
+      turned = lambda { |list| list.map { |f| f.reverse.map { |p| [p[0], p[1], -p[2]] } } }
+      faces = turned[Assembled.above(turned[faces], -s[:top])] if s[:top] && faces.any?
+      Assembled.weld(faces)
+    end
+
+    # Carriages and middle beams: under the steps, with a wedge below every step to carry it.
+    def beams(lay, type, s)
+      spec = lay['spec']
+      wide = Wind.width(spec, type)
+      inner = spec['wind']['way'] == 'right' ? 'right' : 'left'
+      most = [wide / 2 - s[:wide], 0.0].max
+      list = %w[left right].select { |k| type["sup_#{k}"] == 'carriage' && !(lay['column'] && k == inner) }.map do |k|
+        ["#{k.capitalize} carriage", k, [type["sup_in_#{k}"], most].min + s[:wide] / 2]
+      end
+      m = type['sup_mid'].to_i
+      m.times do |c|
+        x = wide * (c + 1.0) / (m + 1)
+        list << ["Middle support #{c + 1}", x <= wide / 2 ? 'left' : 'right', [x, wide - x].min]
+      end
+      list.flat_map do |name, side, inset|
+        cut = side == 'left' ? [inset, 0.0] : [0.0, inset]
+        steps = along(Shape.layout(Wind.inside(spec, type, *cut), type), side, lay['riser'])
+        pts = joined(steps.flatten(1), -s[:r] - s[:tt])
+        beam = [name, trimmed(upright(pts, s[:out], Math.sqrt(1 + s[:k]**2)), s), 'post', length(pts)]
+        [beam] + steps.each_with_index.map { |line, i| ["#{name} bracket #{i + 1}", wedge(line, (i + 1) * s[:r] - s[:tt], s), 'post', nil] }
+      end
+    end
+
+    # What fills the room between a beam and the step above it, down to where only a sliver is left.
+    def wedge(line, top, s)
+      line = joined(line, -s[:r] - s[:tt])
+      return [] if line.length < 2
+      stop = top - 4.0
+      line = line.each_cons(2).flat_map do |a, b|
+        next [] if a[2] >= stop
+        b = 3.times.map { |k| a[k] + (b[k] - a[k]) * (stop - a[2]) / (b[2] - a[2]) } if b[2] > stop
+        [a, b]
+      end
+      line = joined(line, 0.0)
+      return [] if line.length < 2
+      w = s[:wide] / 2
+      flat = line.map { |p| p[0, 2] }
+      way = flat.each_cons(2).map { |a, b| v = Kernel.sub(b, a); n = Math.hypot(*v); [v[0] / n, v[1] / n] }
+      rings = line.each_index.map do |i|
+        a, b = Kernel.left(way[[i - 1, 0].max]), Kernel.left(way[[i, way.length - 1].min])
+        c = [1 + Kernel.dot(a, b), 0.2].max
+        n = [(a[0] + b[0]) / c, (a[1] + b[1]) / c]
+        [[w, line[i][2]], [-w, line[i][2]], [-w, top], [w, top]].map { |x, z| Kernel.add(flat[i], n, x) + [z] }
+      end
+      faces = rings.each_cons(2).flat_map { |a, b| 4.times.map { |j| k = (j + 1) % 4; [a[j], b[j], b[k], a[k]] } }
+      trimmed(Assembled.outward(faces << rings[0].dup << rings[-1].reverse), s.merge(top: nil, foot: Assembled::FLOOR))
+    end
+
+    # Every piece to order, for a winding stair or loose steps: [name, length, width or depth, thickness, count].
+    # A step that is not a rectangle counts with the size of the board it is cut from.
+    def cut_list(lay, type, prof = nil)
+      built = lay['wound'] && Kernel.built?(type)
+      made = built ? wound(lay, type, prof) : { more: [], steps: lay }
+      s = built ? Assembled.sizes(lay, type, prof) : nil
+      rows = made[:steps]['shape'].map do |t|
+        a, b = t[:in][0], t[:in][-1]
+        v = Kernel.sub(b, a)
+        n = Math.hypot(*v)
+        d = [v[0] / n, v[1] / n]
+        all = (t[:in] + t[:out] + t[:left] + t[:right]).map { |p| w = Kernel.sub(p, a); [Kernel.dot(w, d), Kernel.cross(d, w)] }
+        long, deep = all.transpose.map { |c| c.max - c.min }
+        [all.length > 0 && (long * deep - Shape.area(t[:in] + t[:right].drop(1) + t[:out].drop(1) + t[:left].drop(1)).abs) > long * deep * 0.02 ? 'Tread, cut to shape' : 'Tread', long.round, deep.round, (t[:top][0] - t[:low][0]).round(1)]
+      end
+      more = made[:more].map do |name, faces, _, long|
+        next [name, long.round, s[:high].round(1), s[:wide].round(1)] if long
+        size = faces.flatten(1).transpose.map { |c| c.max - c.min }
+        name =~ /\ARiser/ ? ['Riser', Math.hypot(size[0], size[1]).round, size[2].round(1), s[:rt].round(1)] : ['Bracket', Math.hypot(size[0], size[1]).round, size[2].round(1), s[:wide].round(1)]
+      end
+      c = lay['column']
+      more << ['Post in the middle', c['h'].round, (c['r'] * 2).round(1), (c['r'] * 2).round(1)] if c
+      (rows + more).group_by { |r| r }.map { |r, l| r + [l.length] }
     end
 
     # A section carried along a line that bends in plan and climbs at the same time, always standing upright. Cut
@@ -115,7 +209,14 @@ module JNRStair
       ents.grep(Sketchup::Edge).each do |e|
         next unless e.faces.length == 2
         # Lines inside a flat or gently curved side are only there because of how it is made.
-        e.soft = e.smooth = true if e.faces[0].normal.angle_between(e.faces[1].normal) < 0.42
+        a, b = e.faces.map(&:normal)
+        turn = a.angle_between(b)
+        # Underneath, and on a ramp that turns, the lines across are hidden however much it turns there. Where it
+        # goes over into something level, the line is real.
+        if a.z * b.z > 0.0025 && [a, b].all? { |n| n.z.abs > 0.05 && n.z.abs < 0.9999 }
+          e.soft = e.smooth = true
+        elsif turn < 0.42 then e.soft = e.smooth = true
+        end
       end
     end
 
@@ -144,12 +245,23 @@ module JNRStair
     end
 
     # Nosings along the front of every step, and kerbs along the sides of a ramp.
-    def trims(lay, type, nosing)
+    # closed: the sides with a stringer, where no nosing goes round.
+    def trims(lay, type, nosing, closed = [])
       out = []
       list = lay['shape']
       if nosing && !lay['ramp']
         sec = Profile.placed(nosing, type['np_anchor'], type['np_x'], type['np_y'])
-        list.each_with_index { |s, i| out.concat(swept("Nosing #{i + 1}", s[:in].map { |p| p + [s[:top][0]] }, sec, 'mat_nosing')) }
+        round = %w[left right].map { |k| type["nos_#{k}"] && !closed.include?(k) }
+        list.each_with_index do |s, i|
+          front = s[:in]
+          line = front
+          line = s[:left][0..-2] + line if round[0] && !s[:land]
+          line += s[:right].drop(1) if round[1] && !s[:land]
+          put = lambda { |l| swept("Nosing #{i + 1}", l.map { |p| p[0, 2] + [s[:top][0]] }, sec, 'mat_nosing') }
+          # Where it can not go round, as at a very narrow end, it stays along the front.
+          got = line.equal?(front) ? [] : put[line]
+          out.concat(got.empty? ? put[front] : got)
+        end
       end
       if lay['ramp']
         w = [type['kerb_w'], lay['width'] * 0.4].min

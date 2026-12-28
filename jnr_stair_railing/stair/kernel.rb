@@ -681,6 +681,32 @@ module JNRStair
       tidy(pts)
     end
 
+    CUT = 1200.0 # a plan is cut at about this height
+
+    # Two slanted lines with a small zigzag, over the run that passes the height a plan is cut at. They lie just
+    # above the highest step under them, so that they show from above. A low stair is cut half way.
+    def cut_line(lay)
+      return [] if lay['shape'] || lay['ramp']
+      high = [CUT, lay['height'] / 2].min
+      q = lay['runs'].find { |r| r['len'] > 1 && r['z1'] >= high } || lay['runs'].select { |r| r['len'] > 1 }.last
+      return [] unless q
+      w = q['w']
+      gap = [lay['going'] * 0.35, 90.0].min
+      lean = [w * 0.35, q['len'] - gap].min
+      return [] if lean < 50
+      mid = [[(high - q['z0']) / lay['riser'] * lay['going'], (lean + gap) / 2].max, q['len'] - (lean + gap) / 2].min
+      z = q['z0'] + (((mid + (lean + gap) / 2) / lay['going']).floor + 1) * lay['riser'] + 2
+      z = [z, q['z1'] + 2].min
+      l = left(q['d'])
+      at = lambda { |u, v| p = add(add(q['s'], q['d'], u), l, v); [p[0], p[1], z] }
+      tick = [w * 0.05, 50.0].min
+      [-gap / 2, gap / 2].map do |o|
+        on = lambda { |t| at[mid + o + lean * (t - 0.5), w * (t - 0.5)] }
+        side = lambda { |t, k| at[mid + o + lean * (t - 0.5) + k * tick, w * (t - 0.5) - k * tick] }
+        [on[0.0], on[0.45], side[0.48, 1], side[0.52, -1], on[0.55], on[1.0]]
+      end
+    end
+
     # Tread edges that carry a nosing, as [run index, distance along the run, z].
     # The very last riser belongs to the floor above, unless the stair makes that step itself.
     def nosings(lay)

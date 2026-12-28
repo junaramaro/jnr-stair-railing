@@ -36,7 +36,7 @@ module JNRStairRailing
         Window.say("Nothing was changed. #{error.message}")
         return Window.refresh
       end
-      UI.messagebox("#{Native::TITLE} could not do that. The model was not changed.\n\n#{error.message}")
+      UI.messagebox("#{Native::TITLE} could not do that. The model was not changed.\n\n#{Units.text(error.message)}")
     end
 
     # What can be read as a profile among the things under the cursor: a face, or else lines that no

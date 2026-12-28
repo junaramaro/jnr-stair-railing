@@ -113,9 +113,9 @@ module JNRRailing
     def stair_edge(host, side)
       # A stair made from faces brings both its edges with it.
       if host['sides']
-        return host['sides'][side].map do |a, b, za, zb, floor|
+        return host['sides'][side].map do |a, b, za, zb, floor, leg|
           k = (za - zb).abs < 0.01 ? 'flat' : floor ? 'tread' : 'line'
-          { 'a' => a + [za], 'b' => b + [zb], 'k' => k }.merge(k == 'tread' ? { 'floor' => floor } : {}).merge('shape' => true)
+          { 'a' => a + [za], 'b' => b + [zb], 'k' => k }.merge(k == 'tread' ? { 'floor' => floor } : {}).merge('shape' => true).merge(leg ? { 'round' => leg } : {})
         end
       end
       s = side == 'left' ? 1 : -1
@@ -236,7 +236,34 @@ module JNRRailing
       end
       # The short way across between two runs counts with the part before it, so saved places keep their number.
       i = -1
-      segs.flat_map { |s| cut(s, s['turn'] && i >= 0 ? i : i += 1) }
+      even(segs.flat_map { |s| cut(s, s['turn'] && i >= 0 ? i : i += 1) })
+    end
+
+    # Round the corner of a winding stair a rail goes straight from post to post. It stands in from the edge, where
+    # the parts have other lengths, so its heights are divided again here. See Shape.even for 'round'.
+    def even(list)
+      legs(list).each do |leg|
+        _, way, slope = leg[0][:s]['round']
+        l = leg.map { |c| c[:len] }.inject(:+)
+        a, b = leg[0][:za], leg[-1][:zb]
+        next if l < 1
+        a, b = case way
+               when 'first' then [a, a + l * slope]
+               when 'last' then [b - l * slope, b]
+               when 'mid' then [(a + b - l * slope) / 2, (a + b + l * slope) / 2]
+               else [a, b]
+               end
+        slope_evenly(leg, a, b)
+      end
+      list
+    end
+
+    def legs(list) list.chunk_while { |a, b| a[:s]['round'] && b[:s]['round'] && a[:s]['round'][0] == b[:s]['round'][0] }.select { |l| l[0][:s]['round'] } end
+
+    def slope_evenly(leg, a, b)
+      l = leg.map { |c| c[:len] }.inject(:+)
+      s = 0.0
+      leg.each { |c| c[:za] = a + (b - a) * s / l; s += c[:len]; c[:zb] = a + (b - a) * s / l }
     end
 
     def area(pts) pts.each_index.map { |i| cross2(pts[i - 1], pts[i]) }.inject(0.0, :+) / 2 end
@@ -382,7 +409,7 @@ module JNRRailing
         need[i][1] = corner_room(a, b, pitched[a], wide, tall) if pitched[a].abs > 1e-4
         need[j][0] = corner_room(a, b, pitched[b], wide, tall) if pitched[b].abs > 1e-4
       end
-      ch.each_with_index.flat_map do |c, i|
+      out = ch.each_with_index.flat_map do |c, i|
         from, to = need[i]
         next [c] if from + to < 0.01 || from + to > c[:len] * 0.6
         part = lambda do |x, y, za, zb|
@@ -393,6 +420,13 @@ module JNRRailing
         list[1..-1].each { |x| x.delete(:post) }
         list
       end
+      # What is left between two corners of a winding stair is one straight slope again.
+      flat = lambda { |c| (c[:zb] - c[:za]).abs < 0.01 }
+      legs(out).each do |leg|
+        leg = leg.drop_while(&flat).reverse.drop_while(&flat).reverse
+        slope_evenly(leg, leg[0][:za], leg[-1][:zb]) if leg.length > 1
+      end
+      out
     end
 
     # Height of the surface under a point t along a piece.
@@ -1531,10 +1565,11 @@ module JNRRailing
         next if !cl && (i.zero? || i == n - 1)
         a, b = sub(pts[i], pts[i - 1]), sub(pts[(i + 1) % n], pts[i])
         next :sharp if dot(unit(a), unit(b)) < least
+        next :none if dot(unit(a), unit(b)) > 0.99999 # it goes straight on here
         k = dot(unit(plan(a)), unit(plan(b)))
         k < least ? :sharp : k < 0.999999 ? :curve : :straight
       end
-      (0...n).map { |i| bends[i] == :curve || (bends[i] == :straight && [bends[i - 1], bends[(i + 1) % n]].all? { |x| x == :curve }) }
+      (0...n).map { |i| %i[curve none].include?(bends[i]) || (bends[i] == :straight && [bends[i - 1], bends[(i + 1) % n]].all? { |x| %i[curve none].include?(x) }) }
     end
 
     # Corners of a curved profile, where the line along the rail should be hidden.

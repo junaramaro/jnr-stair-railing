@@ -26,7 +26,7 @@ module JNRRailing
 
     def status
       text = hint
-      Sketchup.status_text = [lock_text, text, keys_text].compact.join('  |  ')
+      Sketchup.status_text = JNRStairRailing::Units.text([lock_text, text, keys_text].compact.join('  |  '))
       return if text == @told
       @told = text
       Panel.refresh
@@ -78,7 +78,7 @@ module JNRRailing
 
     def activate
       JNRRailing.tool = self
-      Sketchup.status_text = hint
+      Sketchup.status_text = JNRStairRailing::Units.text(hint)
       Panel.refresh
     end
 

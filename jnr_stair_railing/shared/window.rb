@@ -53,7 +53,7 @@ module JNRStairRailing
       return Native.help if side == 'window' && name == 'help'
       return @page = data.to_s if side == 'window' && name == 'page' && sides.key?(data.to_s)
       mod = sides[side == 'window' ? page : side]
-      return unless mod
+      return unless mod && Sketchup.active_model
       begin
         next_ = { 'pack' => lambda { |m| Pack.make(m) }, 'ifc' => lambda { |m| Ifc.save(m) }, 'list' => lambda { |m| Notes.save_list(m) } }[name] if side == 'window'
         return next_.call(Sketchup.active_model) if next_
@@ -92,9 +92,10 @@ module JNRStairRailing
       UI.start_timer(0.05, false) do
         @waiting = false
         begin
-          if open?
+          # There is no model while SketchUp closes, and on a Mac also when every window is closed.
+          if open? && Sketchup.active_model
             follow
-            data = JSON.generate(sides[page]::Panel.state).gsub('</', '<\/').gsub("\u2028", ' ').gsub("\u2029", ' ')
+            data = JSON.generate(sides[page]::Panel.state.merge('units' => Units.now)).gsub('</', '<\/').gsub("\u2028", ' ').gsub("\u2029", ' ')
             @dialog.execute_script("page(#{page.to_json},#{data})")
           end
         rescue StandardError => e

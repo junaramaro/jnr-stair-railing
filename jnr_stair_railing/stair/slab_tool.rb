@@ -59,7 +59,7 @@ module JNRStair
     end
 
     def status
-      Sketchup.status_text = "#{hint}  |  Tab = other side   Enter = start another   Backspace = take off the last edge   Esc = done"
+      Sketchup.status_text = JNRStairRailing::Units.text("#{hint}  |  Tab = other side   Enter = start another   Backspace = take off the last edge   Esc = done")
       return if hint == @told
       @told = hint
       Panel.refresh

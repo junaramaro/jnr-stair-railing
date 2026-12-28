@@ -3,10 +3,10 @@ require 'json'
 
 module JNRStair
   ROOT = File.dirname(__FILE__).dup.force_encoding('UTF-8').freeze unless const_defined?(:ROOT, false)
-  %w[native library window common focus update types notes ifc pack].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
+  %w[units native library window common focus update types notes ifc pack].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
   Native = JNRStairRailing::Native unless const_defined?(:Native, false)
   PickTool = JNRStairRailing::PickTool unless const_defined?(:PickTool, false)
-  %w[kernel shape wind plan along edges slab codes profile library store seams assembled build_up builder slab_build shape_build preview tools line_up edit_tool from_tool wind_tool last_step storeys slab_tool piece_tool open_edit panel].each { |f| require File.join(ROOT, "#{f}.rb") }
+  %w[kernel shape wind plan along edges slab codes profile library store seams assembled build_up builder slab_build shape_build preview tools line_up edit_tool from_tool wind_tool wind_edit last_step storeys slab_tool piece_tool open_edit panel].each { |f| require File.join(ROOT, "#{f}.rb") }
 
   class << self
     include JNRStairRailing::Common
@@ -116,9 +116,10 @@ module JNRStair
       with_stair('Click the stair or ramp to change. A double-click with the Select tool does the same.') do |g|
         model = g.model
         spec = Store.spec(g)
-        if spec['wind'] && mode == 'drag'
+        if spec['wind'] && mode == 'drag' && !OpenEdit.editing?(g)
+          Panel.leave(model)
           Panel.show
-          next Panel.say('Change the numbers under Winding stair in the panel. To draw your own steps, right-click it and choose Edit the faces.')
+          next model.select_tool(WindEdit.new(g))
         end
         next (OpenEdit.open_faces(g) unless OpenEdit.editing?(g)) if spec['shape']
         next start_continue if !spec['complete'] && mode == 'drag' && !(tool.is_a?(EditTool) && tool.group == g)
@@ -261,8 +262,8 @@ module JNRStair
         spec = Store.spec(g)
         ramp = Kernel.ramp?(Store.type_of(model, g, spec))
         word = ramp ? 'ramp' : 'stair'
+        m.add_item('Edit shape of this winding stair') { start_edit } if spec['wind']
         m.add_item(spec['shape'] ? "Edit the faces of this #{word}" : spec['complete'] ? "Edit shape of this #{word}" : "Continue this #{word}") { start_edit(spec['wind'] ? 'faces' : 'drag') }
-        m.add_item('Change its numbers') { start_edit } if spec['wind']
         unless spec['shape']
           m.add_item('Line up an edge with a wall or line') { start_edit('line') }
           m.add_item('Add a landing') { start_edit('add') }

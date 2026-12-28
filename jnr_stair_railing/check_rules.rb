@@ -6,7 +6,7 @@ module JNRStairRailingRules
   # Newer than Ruby 2.5, which SketchUp 2020 has.
   NEW_RUBY = { '.filter_map' => /\.filter_map\b/, '.tally' => /\.tally\b/, 'to_h with a block' => /\.to_h\s*(\{|do\b)/, '.then' => /\.then\s*(\{|do\b)/, 'numbered block argument' => /[\s(\[]_[1-9]\b/,
                'method without end' => /\bdef [\w.?!]+(\([^)]*\))?\s+=\s/, 'endless range' => /\[[^\[\]]*\d\.\.\]/, '.sum on Hash#except' => /\.except\(/, '.union / .difference' => /\.(union|difference|intersection)\(/,
-               'argument forwarding' => /\(\.\.\.\)/, 'hash shorthand' => /\{\s*\w+:\s*[,}]/ }.freeze
+               'argument forwarding' => /\(\.\.\.\)/, 'return or next as a value' => /[^=!<>~]=\s[^=~].*[?:]\s*(return|next|break)\b(?![^{]*\})/, 'hash shorthand' => /\{\s*\w+:\s*[,}]/ }.freeze
   # Newer than Chrome 64, which SketchUp 2020 has.
   NEW_WEB = { 'optional chaining' => /[\w)\]}]\?\.[a-z(\[]/i, 'nullish' => /\?\?/, 'replaceAll' => /\.replaceAll\(/, '.flat' => /\.flat(Map)?\(/, '.at' => /\.at\(-?\d/, 'fromEntries' => /fromEntries/, 'css clamp, min, max' => /[:\s](clamp|min|max)\(/,
               'css inset' => /[{;]inset:/, 'css :is, :where, :has' => /:(is|where|has)\(/, 'aspect-ratio' => /aspect-ratio/, 'flex' => /display:\s*flex/ }.freeze

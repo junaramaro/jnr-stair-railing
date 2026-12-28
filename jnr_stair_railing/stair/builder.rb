@@ -127,6 +127,11 @@ module JNRStair
         face.pushpull(face.normal.z > 0 ? -lay['first']['t'] * MM : lay['first']['t'] * MM)
         paint(g, mats, nil)
       end
+      if spec['cut'] && (lines = Kernel.cut_line(lay)).any?
+        g = part(ents, pool, kept, 'Cut line')
+        g.layer = model.layers['JNR-Stair cut lines'] || model.layers.add('JNR-Stair cut lines')
+        lines.each { |l| g.entities.add_edges(l.map { |x, y, z| pt(x, y, z) }) }
+      end
       pr = Store.nosing(model, type, group)
       ShapeBuild.parts(ents, pool, kept, lay, type, mats, pr) if lay['shape']
       ge = Store.shape(model, type, 'ge_np', group)

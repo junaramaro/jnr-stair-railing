@@ -140,7 +140,7 @@ module JNRStair
 
     def activate
       JNRStair.tool = self
-      Sketchup.status_text = hint
+      Sketchup.status_text = JNRStairRailing::Units.text(hint)
       Panel.refresh
     end
 

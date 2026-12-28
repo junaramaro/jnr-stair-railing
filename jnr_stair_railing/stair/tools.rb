@@ -71,7 +71,7 @@ module JNRStair
         type = Store.types(model)[d['type']]
         h = d['top'] - d['base']
         [{ 'type' => d['type'], 'height' => h, 'align' => d['align'], 'width' => d['width'],
-          'going' => d['going'] > 0 ? d['going'] : Kernel.calc_going(type, h), 'last' => d['last'], 'first' => d['first'] }, type]
+          'going' => d['going'] > 0 ? d['going'] : Kernel.calc_going(type, h), 'last' => d['last'], 'first' => d['first'] }.merge(d['cut'] ? { 'cut' => true } : {}), type]
       end
     end
 
@@ -561,7 +561,7 @@ module JNRStair
 
     def status
       text = hint
-      Sketchup.status_text = [lock_text, text, keys_text].compact.join('  |  ')
+      Sketchup.status_text = JNRStairRailing::Units.text([lock_text, text, keys_text].compact.join('  |  '))
       if text != @told
         @told = text
         Panel.refresh
@@ -630,7 +630,7 @@ module JNRStair
 
     def activate
       JNRStair.tool = self
-      Sketchup.status_text = hint
+      Sketchup.status_text = JNRStairRailing::Units.text(hint)
       Panel.refresh
     end
 
@@ -730,7 +730,7 @@ module JNRStair
     end
 
     def status
-      Sketchup.status_text = "#{hint}  |  or type a height and press Enter"
+      Sketchup.status_text = JNRStairRailing::Units.text("#{hint}  |  or type a height and press Enter")
       Sketchup.vcb_label = @step == 'base' ? 'Bottom height' : 'Top height'
       Sketchup.vcb_value = ''
       Panel.refresh

@@ -181,7 +181,7 @@ module JNRStair
     end
 
     def status()
-      Sketchup.status_text = "#{hint}   #{keys_text}"
+      Sketchup.status_text = JNRStairRailing::Units.text("#{hint}   #{keys_text}")
       Sketchup.vcb_label = @origin ? 'Turn' : 'Height'
     end
 

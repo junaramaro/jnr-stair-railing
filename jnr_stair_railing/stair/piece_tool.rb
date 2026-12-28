@@ -71,7 +71,7 @@ module JNRStair
     end
 
     def status
-      Sketchup.status_text = "#{hint}  |  #{keys}"
+      Sketchup.status_text = JNRStairRailing::Units.text("#{hint}  |  #{keys}")
       Sketchup.vcb_label = @mode == 'split' ? 'From end' : 'Longer by'
       return if hint == @told
       @told = hint

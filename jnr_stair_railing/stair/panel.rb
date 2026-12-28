@@ -41,7 +41,7 @@ module JNRStair
         base = d['base']
         top = d['top']
         spec = { 'type' => current(model), 'height' => top - base, 'align' => d['align'], 'width' => d['width'],
-                 'going' => d['going'] > 0 ? d['going'] : Kernel.calc_going(type, top - base), 'last' => d['last'], 'first' => d['first'], 'runs' => [], 'complete' => false }
+                 'going' => d['going'] > 0 ? d['going'] : Kernel.calc_going(type, top - base), 'last' => d['last'], 'first' => d['first'], 'cut' => d['cut'], 'runs' => [], 'complete' => false }
         spec = Kernel.rebalance(spec.merge('wind' => Wind.clean(d['wind'])), type) if JNRStair.tool.is_a?(WindTool) && !Kernel.ramp?(type)
       end
       lay = Kernel.layout(spec, type)
@@ -60,7 +60,7 @@ module JNRStair
         'sup_lost' => !type['sup_np'].empty? && Store.shape(model, type, 'sup_np', g).nil?,
         'codes' => Codes::LIST.map { |k, v| [k, v['name']] }, 'materials' => model.materials.map(&:name).sort,
         'levels' => Store.levels(model), 'selected' => g ? (g.name.empty? ? 'Stair' : g.name) : nil,
-        'base' => (base - off[0]).round(3), 'top' => (top - off[1]).round(3), 'off' => g ? off : nil, 'storeys' => list.length > 1 ? nil : Storeys.state(model, g), 'notes' => JNRStairRailing::Notes.state(g), 'first' => list.length > 1 ? nil : LastStep.first_state(g, spec, type), 'any' => !g.nil? || list.any?,
+        'base' => (base - off[0]).round(3), 'top' => (top - off[1]).round(3), 'off' => g ? off : nil, 'storeys' => list.length > 1 ? nil : Storeys.state(model, g), 'notes' => JNRStairRailing::Notes.state(g), 'first' => list.length > 1 ? nil : LastStep.first_state(g, spec, type), 'any' => !g.nil? || list.any?, 'parts' => !g.nil? && parts?(spec, type), 'cut' => list.length > 1 || shape || Kernel.ramp?(type) ? nil : spec['cut'] == true,
         'run_w' => lay['runs'].map { |q| q['w'].round(1) }, 'run_own' => spec['runs'].map { |r| r['w'].to_f > 0 }, 'outlines' => lay['landings'].map { |l| l['own'] }, 'align' => spec['align'] || 'center', 'width_used' => lay['width'].round(1), 'width_from' => spec['width'].to_f > 0 ? 'own' : 'type',
         'going_used' => lay['going'].round(1), 'going_from' => going_from(spec, type), 'limits' => Kernel::LIMITS.merge(Kernel::LAST).merge(Kernel::FIRST).merge('off_b' => [-2000, 2000], 'off_t' => [-2000, 2000]), 'last' => list.length > 1 ? nil : LastStep.state(model, g, spec, type),
         'inside' => (x = inside(model)) && (OpenEdit.editing?(x) ? (x.get_attribute(DICT, OpenEdit::KEY) =~ /\Alanding/ ? 'landing' : 'faces') : 'hand'), 'focus' => focus_on(model) ? JNRStairRailing::Focus.state(model) : nil, 'low' => lowest(type), 'edge_fit' => tight.round(3), 'ge_lost' => !type['ge_np'].empty? && ge.nil?, 'air' => (lay['runs'] + lay['landings']).any? { |x| x['over'] },
@@ -229,7 +229,7 @@ module JNRStair
       when 'wind' then set_wind(model, data['key'].to_s, data['value'])
       when 'run_w' then set_run_width(model, data['i'].to_i, data['value'])
       when 'usual' then (g = target(model)) && Store.spec(g)['runs'][data.to_i + 1] && edit(model, g, 'Usual landing') { |s| Plan.outline(s, Store.type_of(model, g, s), data.to_i, nil) }
-      when 'storeys' then (g = target(model)) && Storeys.set(model, g, data)
+      when 'storeys' then (g = target(model)) ? Storeys.set(model, g, data) : say('Nothing is selected any more. Select the stair and type it again.')
       when 'storey_own' then (g = target(model)) && Storeys.own_height(model, g, data ? true : false)
       when 'storey_free' then (g = target(model)) && Storeys.free(model, g)
       when 'note' then JNRStairRailing::Notes.set(target(model), data['key'].to_s, data['value'])
@@ -411,14 +411,22 @@ module JNRStair
       return unless g
       spec = Store.spec(g)
       type = Store.type_of(model, g, spec)
-      return say('Only stairs of steel or wood parts have a parts list.') unless Kernel.built?(type) && spec['shape'].nil?
+      return say('Only stairs of steel or wood parts, or of loose treads, have a parts list.') unless parts?(spec, type)
       path = UI.savepanel('Save parts list', nil, "#{g.name} parts.csv")
       return unless path
-      rows = Assembled.cut_list(Kernel.whole(Kernel.layout(Kernel.rebalance(spec, type), type)), type, Store.shape(model, type, 'sup_np', g))
+      lay = Kernel.layout(Kernel.rebalance(spec, type), type)
+      prof = Store.shape(model, type, 'sup_np', g)
+      rows = spec['shape'] ? ShapeBuild.cut_list(lay, type, prof) : Assembled.cut_list(Kernel.whole(lay), type, prof)
       q = lambda { |v| "\"#{v.to_s.gsub('"', '""')}\"" }
       # The mark at the start lets Excel read accents correctly.
       File.write(path, "\uFEFFStair,Type,Part,Length mm,Width or depth mm,Thickness mm,Count\r\n" + rows.map { |r| ([q[g.name], q[spec['type']], q[r[0]]] + r[1..-1]).join(',') }.join("\r\n") + "\r\n", encoding: 'UTF-8')
       say('Parts list saved. Supports are measured along their top, before cutting angles.')
+    end
+
+    # Whether it is put together from pieces that can be ordered.
+    def parts?(spec, type)
+      return false if Kernel.ramp?(type)
+      spec['shape'] ? spec['shape']['body'] == 'treads' : Kernel.built?(type)
     end
 
     def add_type(model, wish)
@@ -594,6 +602,7 @@ module JNRStair
       case key
       when 'from_click' then d['from_click'] = value ? true : false
       when 'last', 'last_t', 'last_len' then LastStep.set(model, g, key, value) unless picks(model).length > 1
+      when 'cut' then set_cut(model, g, value ? true : false)
       when 'first', 'first_t', 'first_len' then LastStep.set_first(model, g, key, value) unless picks(model).length > 1
       when 'align'
         return unless DrawTool::ALIGN.include?(value)
@@ -649,6 +658,12 @@ module JNRStair
     end
 
     # Moves one riser between a run and its neighbour, so the total stays the same.
+    # The slanted double line that shows in a plan where the stair is cut.
+    def set_cut(model, g, on)
+      return JNRStair.draft(model)['cut'] = on unless g
+      edit(model, g, 'Cut line') { |s| on ? s.merge('cut' => true) : s.reject { |k, _| k == 'cut' } }
+    end
+
     # Nothing: as wide as the stair again.
     def set_run_width(model, i, value)
       g = target(model)

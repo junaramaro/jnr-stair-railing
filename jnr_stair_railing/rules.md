@@ -2,9 +2,11 @@
 
 Every change is checked against this file before it is delivered.
 
-Version checked: 2.15.0, on 28 December 2026.
+Version checked: 2.17.0, on 28 December 2026.
 Checked by the script, the test suites and the live check (section 6), in separate test windows:
 
+- 2.17.0: one smooth underside for winding stairs, a railing that goes straight from corner to corner on them, handles to drag their size and turn, and sizes in the units of the model. Checked by the script, the test suites and live in SketchUp 2020 and 2027
+- 2.16.0: carriages and middle beams under winding stairs, nosings along the sides of every kind of stair, a parts list for winding stairs and loose treads, and a cut line for plans. Checked by the script, the test suites and live in SketchUp 2020 and 2027
 - 2.15.0: a railing line that passes over itself lies flat too, in two heights. A storey can have a height of its own. Winding stairs of steel or wood have stringers and closed risers. IFC files are read back by another program. Checked by the script, the test suites and live in SketchUp 2020 and 2027
 - 2.14.0: spiral stairs and winders, the same stair on several storeys, a width for each run, an outline for a landing, a first step at floor level, floor finishes, steps underneath, upright risers, nosings along the sides, more for supports, notes, one component, IFC and a list for Excel. The panel no longer says that a railing was opened by hand while its line is open. Checked by the script, the test suites and live in SketchUp 2020 and 2027
 - 2.13.0: the line of a railing on a stair or ramp lies flat while it is changed, and what is not moved stays as it was. Hide everything else and View from above. Last step at floor level for one stair, with its thickness and length. A railing can end on the upper floor. Checked by the script, the test suites and live in SketchUp 2020 and 2027
@@ -112,7 +114,7 @@ Think each command through for all of these people, every time.
 | D11 | Curves show no lines between their parts. Corners, and a stair that meets its landing, keep theirs | Tests, Live |
 | D12 | Arrow keys and Shift hold a direction in every tool that draws or drags, as in SketchUp | Tests, Live |
 | D13 | The bar at the bottom of the panel always says whether what was typed is in the model. Apply, Enter and going back to the model all apply it, Esc puts the old value back | Tests, Eye |
-| D14 | A number without a unit is mm. One that only makes sense in metres is asked about, never used as it is | Tests |
+| D14 | Sizes are shown and typed in the units of the model, and worked out in mm. Texts in the code say mm, and `Units` (Ruby) and `inUnits` (panel) change them on the way out. A number that only makes sense in another unit is asked about, never used as it is | Tests |
 | D15 | Every number shown is measured on what is built. `audit_test.rb` compares the finished parts with sums of its own, not with our formulas | Tests |
 | D16 | Update from file reads the whole file first. A wrong, damaged or incomplete one is refused, and an older one is asked about | Tests |
 | D17 | Two stairs can be combined whatever their heights are. The difference is solved, shown and told before the click, not refused. All steps are equally high | Tests, Live |
@@ -140,6 +142,9 @@ Think each command through for all of these people, every time.
 | D21 | A steel or wood stair stays inside the width of the stair. Its parts are whole solids that touch and never overlap, on straight, L and U stairs. At odd angles a small overlap of supports is allowed | Tests, Live |
 | D22 | Supports use the same profile library as rails and nosings. Concrete stairs are not changed by any of it | Tests |
 | D23 | A winding stair is outlines worked out from a few numbers (`stair/wind.rb`), so it is built, checked and followed like a stair from faces. The numbers are kept in `wind`. Changing its faces by hand drops them. |
+| D41 | A surface that twists is made of narrow strips, level from side to side, that turn with the steps (`Shape.ruled`). Its lines are soft, and it is never cut into triangles at random. | Tests, Live |
+| D42 | Where steps turn, a railing goes straight from corner to corner and is never lower than the steps ask for. On a tight inside it rises at the corner post (`Shape.even`). | Tests, Live |
+| D43 | Everything with numbers can be dragged too, with the name of each number beside its handle (`EditTool`, `WindEdit`). | Tests, Live |
 | D24 | Storeys (`stair/storeys.rb`) are stairs of their own with a shared `storey` record. The one that was changed leads, in the same undo step. A copy the user makes of one storey stands on its own, a copy of all is a set of its own. |
 | D25 | A live stair stays a group. IFC works with groups, and in SketchUp 2020 a component would lose its IFC type. One component is made only when asked, around the stair and its railings, which stay groups inside. |
 | D26 | An outline of a landing that no longer fits is kept but not used, and the panel says so. A stair is never refused because of it. |
