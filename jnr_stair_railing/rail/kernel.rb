@@ -107,6 +107,9 @@ module JNRRailing
       segs + [{ 'a' => a, 'b' => add(plan(a), d, more) + [a[2]], 'k' => 'flat' }.merge(segs[-1]['shape'] ? { 'shape' => true } : {})]
     end
 
+    # Half of the width of a run.
+    def wide(host, run) (run['w'] || host['width']).to_f / 2 end
+
     def stair_edge(host, side)
       # A stair made from faces brings both its edges with it.
       if host['sides']
@@ -118,16 +121,15 @@ module JNRRailing
       s = side == 'left' ? 1 : -1
       g = host['going'].to_f
       r = host['riser'].to_f
-      w = host['width'].to_f / 2
       segs = []
-      corner = lambda { |c, d, k| add(c, left(d), k * w) }
+      corner = lambda { |c, d, k, q| add(c, left(d), k * wide(host, q)) }
       host['runs'].each_with_index do |q, i|
         d = q['dir'].map(&:to_f)
         n = q['risers'].to_i
         st = q['start'].map(&:to_f)
         z0 = q['z'].to_f
         z1 = z0 + n * r
-        a = corner[st, d, s]
+        a = corner[st, d, s, q]
         ramp = host['form'] == 'ramp'
         full = q['left'] ? len(sub(q['left'][1][0, 2], q['left'][0][0, 2])) : (n - 1) * g
         b = add(a, d, (n - 1) * g)
@@ -135,7 +137,7 @@ module JNRRailing
         segs << { 'a' => a + [z0], 'b' => add(a, d, full) + [z1], 'k' => 'ramp', 'z0' => z0 } if ramp
         e = add(st, d, full)
         if !ramp && full > (n - 1) * g + 1
-          b2 = corner[e, d, s]
+          b2 = corner[e, d, s, q]
           segs << { 'a' => b + [z1], 'b' => b2 + [z1], 'k' => 'flat' }
         end
         nx = host['runs'][i + 1]
@@ -143,7 +145,7 @@ module JNRRailing
         next unless nx && ld
         d2 = nx['dir'].map(&:to_f)
         s2 = nx['start'].map(&:to_f)
-        walk = edge_walk(ld['outline'], corner[e, d, s], corner[e, d, -s], corner[s2, d2, s])
+        walk = edge_walk(ld['outline'], corner[e, d, s, q], corner[e, d, -s, q], corner[s2, d2, s, nx])
         walk.each_cons(2) { |p, q2| segs << { 'a' => p + [z1], 'b' => q2 + [z1], 'k' => 'flat' } if len(sub(q2, p)) > 0.5 }
       end
       crossings(segs, s)

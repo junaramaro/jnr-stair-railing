@@ -85,8 +85,34 @@ Curved, winding and odd-shaped stairs are made from faces, one for each step:
 
 ![A ring of 18 faces in plan, and the curved stair with railings made from it](docs/images/stair-from-faces.png)
 
+**Winding stair** places a spiral, or a stair with winders in one or two corners. Its numbers can be
+changed at any time:
+
+![A spiral stair with timber steps round a steel post, and a concrete stair with winders and glass railings](docs/images/winding-stairs.jpg)
+
+In steel or wood it has stringers that follow the curve:
+
+![A curved stair, a stair with winders in one corner and one with winders in two, all with timber steps between steel stringers](docs/images/winding-stringers.jpg)
+
+The same stair can go on for several storeys, with its railings. What changes on one changes on all,
+and a storey can have a height of its own:
+
+![One stair with timber railings repeated on four storeys](docs/images/storeys.jpg)
+
+Each run can have its own width, and a landing its own outline:
+
+![A landing with a round corner, and the railing that follows it](docs/images/landing-outline.jpg)
+
+![Runs of different widths, an underside with steps, upright risers and nosings along the sides](docs/images/shape-of-steps.jpg)
+
 Two stairs can be combined into one, and an edge of a run or landing can be lined up with a
 wall or line.
+
+## For others
+
+- **Make one component** puts a stair and its railings in one component. Inside, both can still be changed.
+- **Save IFC file** writes stairs, ramps and railings as what they are, for Revit and other programs.
+- **Save a list** gives Excel every stair and railing with its sizes, status, code, cost and comments.
 
 ## Railings
 
@@ -127,7 +153,7 @@ End a railing on a wall and it follows that wall when it moves:
 
 ## Install
 
-1. Download `dist/jnr_stair_railing_2.13.0.rbz`.
+1. Download `dist/jnr_stair_railing_2.15.0.rbz`.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > JNR Stair and Railing**.
 

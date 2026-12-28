@@ -12,6 +12,7 @@ module JNRStair
         g = Builder.part(ents, pool, kept, name)
         face = g.entities.add_face(outline.map { |x, y| Builder.pt(x, y, z) })
         face.pushpull(face.normal.z > 0 ? -t * MM : t * MM)
+        curves(g.entities, 0.42) if outline.length > 8
         g.entities.grep(Sketchup::Face).each { |f| f.material = mat[m] }
       end
       made[:solids].each do |name, faces, m, hide, _|
@@ -28,7 +29,8 @@ module JNRStair
           ents.add_instance(d, Geom::Transformation.axes(Builder.pt(*at), Geom::Vector3d.new(way[0], way[1], 0), Geom::Vector3d.new(l[0], l[1], 0), Z_AXIS))
         end
       end
-      Assembled.span(lay, Assembled.sizes(lay, type, prof))
+      s = Assembled.sizes(lay, type, prof)
+      lambda { |q| Assembled.span(lay, s, q) }
     end
 
     # Equal treads, risers and brackets share one component, modelled at its true size.

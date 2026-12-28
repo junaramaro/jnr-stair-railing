@@ -15,6 +15,13 @@ module JNRStairRailing
     raise 'SketchUp could not make a new group. Save your model, restart SketchUp and try again.'
   end
 
+  # What is there already, together in one new group.
+  def self.wrap(ents, list)
+    g = ents.add_group(list)
+    raise 'SketchUp could not put these in one group.' unless g.is_a?(Sketchup::Group) && list.all?(&:valid?)
+    g
+  end
+
   # What the stair side and the railing side do in the same way.
   module Common
     def log(error)

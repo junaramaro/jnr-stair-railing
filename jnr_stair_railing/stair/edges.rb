@@ -11,7 +11,7 @@ module JNRStair
       ground?(type) || kerb?(type)
     end
 
-    def ground?(type) type['under'] != 'cut' && Kernel::ENDS.any? { |k| type[k] } end
+    def ground?(type) %w[thick flat].include?(type['under']) && Kernel::ENDS.any? { |k| type[k] } end
     def kerb?(type) Kernel.ramp?(type) && (type['kerb_left'] || type['kerb_right']) end
 
     # shape: outline of a drawn profile, front to the outside, or nil for the typed sizes.
@@ -28,7 +28,7 @@ module JNRStair
     # How much narrower the edges must be here, 1.0 when they fit as they are.
     def fit(lay, type, shape = nil)
       return 1.0 unless ground?(type) && lay['shape'].nil?
-      room = [lay['width']]
+      room = [lay['runs'].map { |q| q['w'] }.min || lay['width']]
       room << lay['depth'] if lay['landings'].any?
       runs = lay['runs'].reject { |q| q['end'] }
       body = runs.select { |q| q['len'] > 0.01 }
@@ -53,7 +53,7 @@ module JNRStair
         end
       end
       if kerb?(type)
-        w = [type['kerb_w'], lay['width'] * 0.4].min
+        w = [type['kerb_w'], (lay['runs'].map { |q| q['w'] }.min || lay['width']) * 0.4].min
         sec = [[0.0, 0.0], [0.0, -type['kerb_h']], [w, -type['kerb_h']], [w, 0.0]]
         sides(type, 'kerb').each do |s, word|
           lay['runs'].each_with_index do |q, i|
@@ -76,7 +76,7 @@ module JNRStair
       l = Kernel.left(q['d'])
       sec.map do |x, y|
         u, z = yield(y)
-        Kernel.add(Kernel.add(q['s'], q['d'], u), l, s * (lay['width'] / 2 - x)) + [z - y]
+        Kernel.add(Kernel.add(q['s'], q['d'], u), l, s * (q['w'] / 2 - x)) + [z - y]
       end
     end
 
@@ -159,7 +159,7 @@ module JNRStair
       l = Kernel.left(q['d'])
       sec.map do |x, y|
         u, z = yield(x, y)
-        Kernel.add(Kernel.add(q['s'], q['d'], u), l, s * lay['width'] / 2) + [z]
+        Kernel.add(Kernel.add(q['s'], q['d'], u), l, s * q['w'] / 2) + [z]
       end
     end
 
@@ -167,9 +167,8 @@ module JNRStair
     # skip: length already taken by the slab of the run below.
     def landing(lay, i, s, sec, z, skip)
       a, b = lay['runs'][i, 2]
-      w = lay['width'] / 2
-      p1, r1 = [s, -s].map { |k| Kernel.add(a['e'], Kernel.left(a['d']), k * w) }
-      p2, r2 = [s, -s].map { |k| Kernel.add(b['s'], Kernel.left(b['d']), k * w) }
+      p1, r1 = [s, -s].map { |k| Kernel.add(a['e'], Kernel.left(a['d']), k * a['w'] / 2) }
+      p2, r2 = [s, -s].map { |k| Kernel.add(b['s'], Kernel.left(b['d']), k * b['w'] / 2) }
       path = walk(lay['landings'][i]['poly'], p1, p2, [r1, r2])
       return nil if path.nil? || path.length < 2
       dirs = path.each_cons(2).map { |p, q| v = Kernel.sub(q, p); n = Math.hypot(*v); [v[0] / n, v[1] / n] }

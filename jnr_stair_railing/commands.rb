@@ -13,8 +13,19 @@ module JNRStairRailing
       return (JNRRailing::Store.railing?(open) ? JNRRailing : JNRStair)::Panel.leave(model) if open
       g = model.selection.length == 1 ? model.selection.to_a[0] : nil
       return edit_this(g) if g && ours?(g)
+      return edit_inside(g) if g && Pack.inside(g).any?
       model.select_tool(PickTool.new('Click the stair, ramp, railing or slab edge to change. A double-click with the Select tool does the same.',
                                      lambda { |e| ours?(e) }, JNRStair) { |e| edit_this(e) })
+    end
+
+    # A component made of a stair and its railings: opens it, and goes on with the stair in it.
+    def edit_inside(c)
+      list = Pack.inside(c)
+      model.active_path = (model.active_path || []) + [c]
+      g = list.find { |e| JNRStair::Store.stair?(e) } || list[0]
+      model.selection.clear
+      model.selection.add(g)
+      edit_this(g)
     end
 
     def edit_this(g)
@@ -63,6 +74,7 @@ module JNRStairRailing
       r = JNRRailing
       stair = command('Draw stair', 'draw', 'Click where it starts and where each run ends. With lines or faces selected, the stair is made from those.', s) { s.start_draw('stair') }
       ramp = command('Draw ramp', 'ramp', 'Click where it starts and where each part ends. With lines or faces selected, the ramp is made from those.', s) { s.start_draw('ramp') }
+      wind = command('Winding stair', 'wind', 'A spiral stair, or a stair with winders in its corners. Click where it starts and which way it goes.', s) { s.start_wind }
       rail = command('Draw railing', 'rail', 'Click a stair or ramp, or draw point by point. With lines or a face selected, the railing follows those.', r) { r.start_draw }
       slab = command('Slab edge', 'slab', 'Click the edges that should carry a profile, on a stair, ramp, slab or line.', s) { s.start_slab }
       change = command('Edit', 'edit', 'Change the selected stair, ramp, railing or slab edge. The same as a double-click on it.', s) { edit }
@@ -70,10 +82,10 @@ module JNRStairRailing
       help = command('Help', 'help', 'How the tools work, with pictures.', s) { Native.help }
 
       bar = UI::Toolbar.new(title)
-      [stair, ramp, rail, slab, nil, change, panel, nil, help].each { |c| c ? bar.add_item(c) : bar.add_separator }
+      [stair, wind, ramp, rail, slab, nil, change, panel, nil, help].each { |c| c ? bar.add_item(c) : bar.add_separator }
 
       menu = UI.menu('Plugins').add_submenu(title)
-      [stair, ramp, rail, slab].each { |c| menu.add_item(c) }
+      [stair, wind, ramp, rail, slab].each { |c| menu.add_item(c) }
       menu.add_item(command('Stair or ramp from a drawing', 'from', 'Make a stair or ramp from a line, or from one face for each step.', s) { s.start_from })
       menu.add_separator
       menu.add_item(change)
@@ -82,6 +94,10 @@ module JNRStairRailing
       menu.add_item(command('Match railing type', 'pick', 'Copy one railing type onto other railings.', r) { model.select_tool(r::MatchTool.new) })
       menu.add_item(command('Rebuild stairs and railings', 'rail', 'Makes them all again with this version, for the cleaner lines and joints of newer versions.', r) { r.rebuild_all })
       { 'trim' => 'Trim or extend rails', 'split' => 'Split rails', 'join' => 'Join rails', 'stand' => 'Stand on a face', 'reach' => 'Balusters up to a face' }.each { |k, v| menu.add_item(v) { r::Panel.start_ends(model, k) } }
+      menu.add_separator
+      menu.add_item(command('Make one component', 'panel', 'Puts a stair and its railings in one component. Inside, both can still be changed.', s) { Pack.make(model) })
+      menu.add_item(command('Save IFC file', 'panel', 'For Revit and other programs. Stairs, ramps and railings keep what they are.', s) { Ifc.save(model) })
+      menu.add_item(command('Save a list of all stairs and railings', 'panel', 'With their sizes, status, codes and costs, for Excel.', s) { Notes.save_list(model) })
       menu.add_separator
       menu.add_item(panel)
       menu.add_item(command('Profiles', 'profile', 'Make your own nosing, rail, post and slab edge shapes from drawn faces.', s) { Window.profiles })

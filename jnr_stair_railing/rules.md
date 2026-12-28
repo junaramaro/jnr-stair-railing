@@ -2,9 +2,11 @@
 
 Every change is checked against this file before it is delivered.
 
-Version checked: 2.13.0, on 28 December 2026.
+Version checked: 2.15.0, on 28 December 2026.
 Checked by the script, the test suites and the live check (section 6), in separate test windows:
 
+- 2.15.0: a railing line that passes over itself lies flat too, in two heights. A storey can have a height of its own. Winding stairs of steel or wood have stringers and closed risers. IFC files are read back by another program. Checked by the script, the test suites and live in SketchUp 2020 and 2027
+- 2.14.0: spiral stairs and winders, the same stair on several storeys, a width for each run, an outline for a landing, a first step at floor level, floor finishes, steps underneath, upright risers, nosings along the sides, more for supports, notes, one component, IFC and a list for Excel. The panel no longer says that a railing was opened by hand while its line is open. Checked by the script, the test suites and live in SketchUp 2020 and 2027
 - 2.13.0: the line of a railing on a stair or ramp lies flat while it is changed, and what is not moved stays as it was. Hide everything else and View from above. Last step at floor level for one stair, with its thickness and length. A railing can end on the upper floor. Checked by the script, the test suites and live in SketchUp 2020 and 2027
 - 2.12.0: Balusters up to a face, on one railing or saved as a new type. The railings on both sides of a stair line up, a button gives one the settings of the other, and balusters are no longer crowded beside a landing or post.
 - 2.11.1: rails in one piece draw every bar, not only the first, and a railing without any posts can be made. Found and fixed by the session that makes JNR Trim & Extend.
@@ -137,6 +139,12 @@ Think each command through for all of these people, every time.
 | D20 | Every riser is one whole face, the last one below a landing too, whatever the slab thickness. Parts leave no slot between them and never overlap | Tests, Live |
 | D21 | A steel or wood stair stays inside the width of the stair. Its parts are whole solids that touch and never overlap, on straight, L and U stairs. At odd angles a small overlap of supports is allowed | Tests, Live |
 | D22 | Supports use the same profile library as rails and nosings. Concrete stairs are not changed by any of it | Tests |
+| D23 | A winding stair is outlines worked out from a few numbers (`stair/wind.rb`), so it is built, checked and followed like a stair from faces. The numbers are kept in `wind`. Changing its faces by hand drops them. |
+| D24 | Storeys (`stair/storeys.rb`) are stairs of their own with a shared `storey` record. The one that was changed leads, in the same undo step. A copy the user makes of one storey stands on its own, a copy of all is a set of its own. |
+| D25 | A live stair stays a group. IFC works with groups, and in SketchUp 2020 a component would lose its IFC type. One component is made only when asked, around the stair and its railings, which stay groups inside. |
+| D26 | An outline of a landing that no longer fits is kept but not used, and the panel says so. A stair is never refused because of it. |
+| D27 | Notes are in a dictionary of their own, `JNR_Notes`, with readable names, so that SketchUp's report can list them. They never cause a rebuild. |
+| D28 | Step numbers, the walking line and the UP arrow are left to JNR Text Editor, which has them and follows our stairs. |
 
 ### How the work is done
 

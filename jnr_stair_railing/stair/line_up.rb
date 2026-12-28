@@ -12,11 +12,11 @@ module JNRStair
       put = lambda do |h, a, b|
         out << h.merge(p: a[0, 2], a: Builder.pt(*a).transform(tr), b: Builder.pt(*b).transform(tr)) if Math.hypot(a[0] - b[0], a[1] - b[1]) > 1
       end
-      half = lay['width'] / 2
       up = lay['ramp'] ? 0.0 : lay['riser']
       runs = lay['runs']
       runs.each_with_index do |q, i|
         l = Kernel.left(q['d'])
+        half = q['w'] / 2
         at = lambda { |p, k, z| Kernel.add(p, l, k * half) + [z] }
         [1, -1].each { |k| put[{ kind: :run, i: i, m: l.map { |x| x * k }, name: 'side' }, at[q['s'], k, q['z0'] + up], at[q['e'], k, q['z1']]] }
         put[{ kind: :run, i: i, m: q['d'].map(&:-@), name: 'start' }, at[q['s'], 1, q['z0']], at[q['s'], -1, q['z0']]]

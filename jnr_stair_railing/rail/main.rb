@@ -3,7 +3,7 @@ require 'json'
 
 module JNRRailing
   ROOT = File.dirname(__FILE__).dup.force_encoding('UTF-8').freeze unless const_defined?(:ROOT, false)
-  %w[native library window common focus update types].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
+  %w[native library window common focus update types notes ifc pack].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
   Native = JNRStairRailing::Native unless const_defined?(:Native, false)
   PickTool = JNRStairRailing::PickTool unless const_defined?(:PickTool, false)
   %w[kernel trace profile library store ends top_end ground reach builder line_link path_edit tools end_tool panel].each { |f| require File.join(ROOT, "#{f}.rb") }
@@ -33,6 +33,9 @@ module JNRRailing
     def add_to_stair(model, stair, sides)
       name = draft(model)['type']
       type = draft_type(model)
+      # Round the post of a spiral stair there is nothing to fall off.
+      wind = JNRStair::Store.spec(stair)['wind']
+      sides = [wind['way'] == 'right' ? 'left' : 'right'] if sides.length > 1 && wind && wind['kind'] == 'spiral' && wind['column']
       # One whose path was changed may stand anywhere on the stair, so it does not take up a side.
       taken = Store.railings(model).select { |g| (s = Store.spec(g)['source'])['kind'] == 'stair' && s['path'].nil? && Store.host(model, g, Store.spec(g)) == stair }.map { |g| [Store.spec(g)['source']['side'], g] }.to_h
       # A second railing on the same side would hide inside the first, and the one there may

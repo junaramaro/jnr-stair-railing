@@ -314,10 +314,10 @@ module JNRStair
     # in the stair's own axes, and for upright ones which ways they face.
     def lines(lay, type)
       out = []
-      w = lay['width'] / 2
       lay['runs'].each_with_index do |q, i|
         pts = Kernel.profile(lay, i, type)
         next unless pts
+        w = q['w'] / 2
         at = lambda { |u, s, z| Kernel.add(Kernel.add(q['s'], q['d'], u), Kernel.left(q['d']), s * w) + [z] }
         low = Edges.underside(pts, i.zero? && !lay['ramp'] ? type['nosing'] : 0.0)
         far = pts.select { |u, _| (u - q['len']).abs < 1 }.map(&:last).max

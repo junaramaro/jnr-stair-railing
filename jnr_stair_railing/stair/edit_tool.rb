@@ -77,7 +77,7 @@ module JNRStair
   # Changes the shape of a finished stair: drag runs and turns, add or remove landings.
   class EditTool
     include Reshape
-    MODES = { 'drag' => 'Drag', 'line' => 'Line up an edge', 'add' => 'Add landing', 'remove' => 'Remove landing' }.freeze
+    MODES = { 'drag' => 'Drag', 'line' => 'Line up an edge', 'add' => 'Add landing', 'remove' => 'Remove landing', 'outline' => "Change a landing's outline" }.freeze
     CLOSE = 14 # pixels
     FAR = 50_000 # how far the dashed line goes, mm
 
@@ -168,6 +168,10 @@ module JNRStair
                if @now['runs'].length < 2 then 'This stair has no landings.'
                else @hot ? 'Click to remove this landing. Its two runs become one straight run.' : 'Move over the landing to remove.'
                end
+             when 'outline'
+               if @now['runs'].length < 2 then 'This stair has no landings.'
+               else @hot ? 'Click to change the outline of this landing.' : 'Move over the landing to change.'
+               end
              else
                if @drag then @drag[:kind] == :end ? 'Click where this run should end. Move sideways to turn it.' : 'Click where this run should go. The landing is reshaped.'
                elsif @handles.empty? then 'This stair is one straight run. Add a landing first, then you can turn or move what comes after it.'
@@ -230,7 +234,6 @@ module JNRStair
 
     def step_at(view, x, y)
       p, v = ray(view, x, y)
-      w = @now['width']
       k = @now['riser'] / @now['going']
       hits = @now['runs'].each_with_index.map do |q, i|
         next if q['n'] < 2 || q['len'] < 0.01
@@ -240,7 +243,7 @@ module JNRStair
         next unless at && (at - p).dot(v) > 0
         r = Kernel.sub([at.x / MM, at.y / MM], q['s'])
         u = Kernel.dot(r, q['d'])
-        next if u < 0 || u > q['len'] || Kernel.dot(r, Kernel.left(q['d'])).abs > w / 2
+        next if u < 0 || u > q['len'] || Kernel.dot(r, Kernel.left(q['d'])).abs > q['w'] / 2
         n = (u / @now['going']).floor + 1
         [at.distance(p), { kind: :step, i: i, k: [[n, 1].max, q['n'] - 1].min }]
       end.compact
@@ -263,7 +266,7 @@ module JNRStair
     def try
       hide
       @ghost = nil
-      return if @hot.nil? || @mode == 'drag' || @mode == 'line'
+      return if @hot.nil? || %w[drag line outline].include?(@mode)
       @ghost = @mode == 'add' ? Plan.split(@spec, @type, @hot[:i], @hot[:k]) : Plan.merge(@spec, @hot[:i])
       show(@ghost, @type, @tr)
     rescue RuntimeError => e
@@ -341,6 +344,11 @@ module JNRStair
       onMouseMove(0, x, y, view)
       return (@ghost ? finish(view) : UI.beep) if @line
       return unless @hot
+      if @mode == 'outline'
+        g, i = @group, @hot[:i]
+        view.model.select_tool(nil)
+        return OpenEdit.landing(g, i)
+      end
       if @mode == 'line'
         @line = @hot
         @hot = @problem = @ref_key = nil

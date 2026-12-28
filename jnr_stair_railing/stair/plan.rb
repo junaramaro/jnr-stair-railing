@@ -177,6 +177,26 @@ module JNRStair
       [new, move]
     end
 
+    # Gives the landing after run i an outline of its own. Nil: its usual one again.
+    def outline(spec, type, i, poly)
+      runs = ids(spec['runs'])
+      runs[i + 1] = runs[i + 1].reject { |k, _| k == 'outline' }
+      usual = spec.merge('runs' => runs)
+      return usual if poly.nil?
+      lay = Kernel.layout(usual, type)
+      q = lay['runs'][i]
+      same = lambda { |a, b| a.length == b.length && a.all? { |p| b.any? { |o| Kernel.sub(p, o).map(&:abs).max < 0.5 } } }
+      poly = Kernel.tidy(poly)
+      return (spec['runs'][i + 1]['outline'] ? usual : spec) if same[poly, Kernel.tidy(lay['landings'][i]['poly'])]
+      runs[i + 1] = runs[i + 1].merge('outline' => poly.map { |p| part(p, q['e'], q['d']).map { |v| v.round(2) } })
+      new = spec.merge('runs' => runs)
+      lay = Kernel.layout(new, type)
+      raise 'it has to touch the whole width of both runs, and stay clear of their steps.' unless lay['landings'][i]['own'] == 'yes'
+      why, = trouble(lay, type)
+      raise why.sub(/\A./, &:downcase) if why
+      new
+    end
+
     # Gives the landing after run i a depth of its own.
     def deeper(spec, type, i, s)
       runs = ids(spec['runs'])
@@ -190,7 +210,7 @@ module JNRStair
     def reach(lay, edge, move)
       q = lay['runs'][edge[:i]]
       pts = if edge[:kind] == :landing then lay['landings'][edge[:i]]['poly']
-            else [q['s'], q['e']].flat_map { |p| [1, -1].map { |k| Kernel.add(p, Kernel.left(q['d']), k * lay['width'] / 2) } }
+            else [q['s'], q['e']].flat_map { |p| [1, -1].map { |k| Kernel.add(p, Kernel.left(q['d']), k * q['w'] / 2) } }
             end
       pts.map { |p| Kernel.dot(Kernel.sub(Kernel.add(p, move), edge[:p]), edge[:m]) }.max
     end
@@ -207,7 +227,7 @@ module JNRStair
       raise "This run is too short to divide." if n < 2
       raise 'Choose a step between the first and the last.' unless k >= 1 && k < n
       runs[i] = runs[i].merge('n' => k)
-      runs.insert(i + 1, 'n' => n - k, 'turn' => 0.0, 'id' => fresh(runs))
+      runs.insert(i + 1, { 'n' => n - k, 'turn' => 0.0, 'id' => fresh(runs) }.merge(runs[i]['w'] ? { 'w' => runs[i]['w'] } : {}))
       _ = type
       spec.merge('runs' => runs)
     end
@@ -383,9 +403,8 @@ module JNRStair
 
     # => [what makes this shape impossible or nil, a warning or nil]
     def trouble(lay, type)
-      w = lay['width']
       runs = lay['runs']
-      flat = runs.map { |q| q['len'] < 0.01 ? [] : Kernel.run_plan(q, w) }
+      flat = runs.map { |q| q['len'] < 0.01 ? [] : Kernel.run_plan(q, q['w']) }
       lands = lay['landings'].map { |l| Kernel.fan(l['poly']) }
       hit = lambda { |a, b| a.any? { |x| b.any? { |y| Kernel.overlap?(x, y) } } }
       lands.each_with_index do |l, i|
@@ -393,7 +412,7 @@ module JNRStair
         return ["There is no room for the landing between run #{i + 1} and run #{i + 2}.", nil] if hit[l, flat[i]] || hit[l, flat[i + 1]]
         poly = lay['landings'][i]['poly']
         a, b = runs[i], runs[i + 1]
-        edge = [[a['e'], a['d']], [b['s'], b['d']]].flat_map { |p, d| [1, -1].map { |k| Kernel.add(p, Kernel.left(d), k * w / 2) } }
+        edge = [[a['e'], a['d'], a['w']], [b['s'], b['d'], b['w']]].flat_map { |p, d, w| [1, -1].map { |k| Kernel.add(p, Kernel.left(d), k * w / 2) } }
         return ["The landing would not reach both run #{i + 1} and run #{i + 2}.", nil] unless edge.all? { |p| touches?(poly, p) }
       end
       tight = nil
@@ -424,7 +443,10 @@ module JNRStair
     def solids(lay, type, flat, lands)
       k = lay['riser'] / lay['going']
       built = Kernel.built?(type)
-      drop = built ? Assembled.hang(lay, type) - lay['riser'] : type['waist'] * Math.sqrt(1 + k * k)
+      drop = if built then Assembled.hang(lay, type) - lay['riser']
+             elsif type['under'] == 'step' then type['waist'] + (type['nosing'] + type['waist']) * k
+             else type['waist'] * Math.sqrt(1 + k * k)
+             end
       under = built ? Assembled.under_landing(type) : 0.0
       lay['runs'].each_with_index.flat_map do |q, i|
         up = lambda { |p| Kernel.dot(Kernel.sub(p, q['s']), q['d']) * k }

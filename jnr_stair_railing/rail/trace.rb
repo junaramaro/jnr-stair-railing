@@ -23,7 +23,6 @@ module JNRRailing
       return shaped(host) if host['steps']
       r = host['riser'].to_f
       g = host['going'].to_f
-      w = host['width'].to_f / 2
       ramp = host['form'] == 'ramp'
       runs = host['runs']
       out = []
@@ -35,7 +34,7 @@ module JNRRailing
         z1 = z0 + n * r
         body = (n - 1) * g
         full = K.len(K.sub(q['left'][1][0, 2], q['left'][0][0, 2]))
-        base = { 'o' => s, 'd' => d, 'w' => w, 'run' => q['id'] || i }
+        base = { 'o' => s, 'd' => d, 'w' => K.wide(host, q), 'run' => q['id'] || i }
         out << base.merge('pos' => -1, 'kind' => 'flat', 'u' => [-1e6, 0.0], 'z' => z0) if i.zero?
         if ramp then out << base.merge('pos' => 2 * i, 'kind' => 'ramp', 'u' => [0.0, full], 'z' => z0, 'k' => full > 0.01 ? (z1 - z0) / full : 0.0, 'len' => full)
         else
@@ -157,7 +156,7 @@ module JNRRailing
     def frame(host, i, p, e = nil)
       q = host['runs'][i]
       g = [host['going'].to_f, 1.0].max
-      w = host['width'].to_f / 2
+      w = K.wide(host, q)
       u, v = local({ 'o' => q['start'].map(&:to_f), 'd' => q['dir'].map(&:to_f) }, p)
       full = K.len(K.sub(q['left'][1][0, 2], q['left'][0][0, 2]))
       close = [g * 1.5, 420.0].max
@@ -179,7 +178,7 @@ module JNRRailing
       i = index(host, a['r'])
       return nil unless i
       q = host['runs'][i]
-      w = host['width'].to_f / 2
+      w = K.wide(host, q)
       full = K.len(K.sub(q['left'][1][0, 2], q['left'][0][0, 2]))
       u = case a['e']
           when 'a' then a['u']
@@ -380,7 +379,7 @@ module JNRRailing
       run = host['runs'][i]
       o = run['start'].map(&:to_f)
       d = run['dir'].map(&:to_f)
-      w = host['width'].to_f / 2
+      w = K.wide(host, run)
       full = K.len(K.sub(run['left'][1][0, 2], run['left'][0][0, 2]))
       u, v = local({ 'o' => o, 'd' => d }, p)
       near = beside.map { |b| local({ 'o' => o, 'd' => d }, b) }

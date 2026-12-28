@@ -13,7 +13,7 @@ module JNRStair
           list.flatten(1).map(&at)
         end
       end
-      lines = []
+      lines = first(lay, at)
       labels = []
       n = lay['shape'].length
       lay['shape'].each_with_index do |s, i|
@@ -26,21 +26,29 @@ module JNRStair
       [tris, lines, labels]
     end
 
+    # The step at the lower floor, as lines.
+    def first(lay, at)
+      return [] unless lay['first']
+      l = lay['first']
+      [0.0, -l['t']].flat_map { |z| p = l['poly'].map { |c| at[c + [z]] }; p.each_index.flat_map { |i| [p[i - 1], p[i]] } }
+    end
+
     def parts(lay, type, tr, range)
       tris = []
       fan = lambda { |*p| (1..p.length - 2).each { |k| tris << p[0] << p[k] << p[k + 1] } }
       lines = []
       labels = []
-      w = lay['width']
       put = lambda { |a, z| Builder.pt(a[0], a[1], z).transform(tr) }
       loop_lines = lambda { |p| p.each_with_index { |a, i| lines << p[i - 1] << a } }
       return shape(lay, tr) if lay['shape']
+      lines.concat(first(lay, lambda { |p| put[p, p[2]] }))
       n = lay['runs'].length
       lay = Kernel.whole(lay)
       range = range.first..range.max + 1 if lay['runs'].length > n && range.max == n - 1
       range.each do |i|
         q = lay['runs'][i]
         next unless q
+        w = q['w']
         if i > 0
           ld = lay['landings'][i - 1]
           up = ld['poly'].map { |a| put[a, ld['z']] }

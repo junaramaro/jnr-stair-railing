@@ -52,8 +52,11 @@ module JNRStairRailing
     def act(side, name, data)
       return Native.help if side == 'window' && name == 'help'
       return @page = data.to_s if side == 'window' && name == 'page' && sides.key?(data.to_s)
-      return unless (mod = sides[side])
+      mod = sides[side == 'window' ? page : side]
+      return unless mod
       begin
+        next_ = { 'pack' => lambda { |m| Pack.make(m) }, 'ifc' => lambda { |m| Ifc.save(m) }, 'list' => lambda { |m| Notes.save_list(m) } }[name] if side == 'window'
+        return next_.call(Sketchup.active_model) if next_
         mod::Panel.act(name, data)
       rescue StandardError => e
         mod.report(e)

@@ -3,10 +3,10 @@ require 'json'
 
 module JNRStair
   ROOT = File.dirname(__FILE__).dup.force_encoding('UTF-8').freeze unless const_defined?(:ROOT, false)
-  %w[native library window common focus update types].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
+  %w[native library window common focus update types notes ifc pack].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
   Native = JNRStairRailing::Native unless const_defined?(:Native, false)
   PickTool = JNRStairRailing::PickTool unless const_defined?(:PickTool, false)
-  %w[kernel shape plan along edges slab codes profile library store seams assembled build_up builder slab_build shape_build preview tools line_up edit_tool from_tool last_step slab_tool piece_tool open_edit panel].each { |f| require File.join(ROOT, "#{f}.rb") }
+  %w[kernel shape wind plan along edges slab codes profile library store seams assembled build_up builder slab_build shape_build preview tools line_up edit_tool from_tool wind_tool last_step storeys slab_tool piece_tool open_edit panel].each { |f| require File.join(ROOT, "#{f}.rb") }
 
   class << self
     include JNRStairRailing::Common
@@ -66,6 +66,16 @@ module JNRStair
       Sketchup.active_model.select_tool(DrawTool.new)
     end
 
+    # A spiral stair, or one with winders.
+    def start_wind
+      model = Sketchup.active_model
+      Native.greet
+      Panel.leave(model)
+      model.selection.clear
+      use_form(model, 'stair')
+      model.select_tool(WindTool.new)
+    end
+
     # A stair or ramp from a drawn line, or from one face for each step.
     def start_from(form = nil)
       model = Sketchup.active_model
@@ -106,7 +116,11 @@ module JNRStair
       with_stair('Click the stair or ramp to change. A double-click with the Select tool does the same.') do |g|
         model = g.model
         spec = Store.spec(g)
-        next (OpenEdit.open(g) unless OpenEdit.editing?(g)) if spec['shape']
+        if spec['wind'] && mode == 'drag'
+          Panel.show
+          next Panel.say('Change the numbers under Winding stair in the panel. To draw your own steps, right-click it and choose Edit the faces.')
+        end
+        next (OpenEdit.open_faces(g) unless OpenEdit.editing?(g)) if spec['shape']
         next start_continue if !spec['complete'] && mode == 'drag' && !(tool.is_a?(EditTool) && tool.group == g)
         Panel.leave(model)
         next tool.mode = mode if tool.is_a?(EditTool) && tool.group == g
@@ -186,6 +200,7 @@ module JNRStair
             next if OpenEdit.watch(model) == true
             OpenEdit.scaled(model)
             renumber(model)
+            Storeys.follow(model)
             SlabBuild.follow(model)
           end
         rescue StandardError => e
@@ -246,17 +261,20 @@ module JNRStair
         spec = Store.spec(g)
         ramp = Kernel.ramp?(Store.type_of(model, g, spec))
         word = ramp ? 'ramp' : 'stair'
-        m.add_item(spec['shape'] ? "Edit the faces of this #{word}" : spec['complete'] ? "Edit shape of this #{word}" : "Continue this #{word}") { start_edit }
+        m.add_item(spec['shape'] ? "Edit the faces of this #{word}" : spec['complete'] ? "Edit shape of this #{word}" : "Continue this #{word}") { start_edit(spec['wind'] ? 'faces' : 'drag') }
+        m.add_item('Change its numbers') { start_edit } if spec['wind']
         unless spec['shape']
           m.add_item('Line up an edge with a wall or line') { start_edit('line') }
           m.add_item('Add a landing') { start_edit('add') }
           m.add_item('Remove a landing') { start_edit('remove') } if spec['runs'].length > 1
+          m.add_item("Change a landing's outline") { start_edit('outline') } if spec['runs'].length > 1
           m.add_item('Combine with another') { start_combine }
         end
         types = Store.types(model).select { |_, t| t['form'] == (ramp ? 'ramp' : 'stair') }.keys
         Native.type_menu(m, types, spec['type']) { |n| Panel.use_type(model, n) }
         m.add_item("#{word.capitalize} sizes and heights") { Panel.show }
         m.add_item('Open to change by hand') { OpenEdit.by_hand(g) }
+        m.add_item('Make one component') { JNRStairRailing::Pack.make(model) }
       end
     rescue StandardError => x
       log(x)

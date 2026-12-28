@@ -21,7 +21,8 @@ module JNRStair
       rt = type['riser_on'] ? type['riser_t'] : 0.0
       { wide: wide, high: high, out: out, plate: prof.nil?, rt: rt, back: type['nosing'] + rt, tt: type['tread_t'], lt: landing_t(type),
         k: lay['riser'] / lay['going'], r: lay['riser'], g: lay['going'], up: type['sup_up'],
-        left: type['sup_left'], right: type['sup_right'] }
+        left: type['sup_left'], right: type['sup_right'], behind: type['riser_join'] == 'behind' && type['riser_on'],
+        in: { 1 => type['sup_in_left'], -1 => type['sup_in_right'] }, foot: FLOOR - type['sup_down'], top: type['sup_top'] == 'level' ? lay['height'] : nil }
     end
 
     def landing_t(type) type['land_kind'] == 'slab' ? type['landing_t'] : type['tread_t'] end
@@ -52,6 +53,7 @@ module JNRStair
       s = sizes(lay, type, prof)
       out = { plates: [], solids: [], pieces: [] }
       steps(out, lay, type, s)
+      out[:plates] << ['First step', first(lay, s), 0.0, s[:tt], 'mat_tread'] if lay['first']
       lay['landings'].each_index { |i| out[:plates] << [lay['landings'][i]['last'] ? 'Last step' : "Landing #{i + 1}", outline(lay, s, i, true), lay['landings'][i]['z'], s[:lt], type['land_kind'] == 'slab' ? 'mat_struct' : 'mat_tread'] }
       [['Left', 1, s[:left]], ['Right', -1, s[:right]]].each do |name, side, kind|
         next if kind == 'none'
@@ -62,9 +64,19 @@ module JNRStair
       out
     end
 
-    # From where to where the steps go across the stair, counted from its middle to the left.
-    def span(lay, s)
-      half = lay['width'] / 2
+    # The step at the lower floor. Beside the stringers it stops, between them it goes on to the riser.
+    def first(lay, s)
+      q = lay['runs'][0]
+      a, b = span(lay, s, q)
+      w = q['w'] / 2
+      l = lay['first']['len']
+      n = s[:back] - s[:rt]
+      Kernel.tidy([[-l, w], [0, w], [0, b], [n, b], [n, a], [0, a], [0, -w], [-l, -w]].map { |u, v| spot(q, u, v) })
+    end
+
+    # From where to where the steps go across a run, counted from its middle to the left.
+    def span(lay, s, q = nil)
+      half = (q ? q['w'] : lay['width']) / 2
       [-half + (s[:right] == 'stringer' ? s[:wide] : 0), half - (s[:left] == 'stringer' ? s[:wide] : 0)]
     end
 
@@ -79,18 +91,19 @@ module JNRStair
     # ---------- treads and risers ----------
 
     def steps(out, lay, type, s)
-      a, b = span(lay, s)
-      wide = (b - a).round(3)
-      raise 'There is no room between the stringers. Make the stair wider or the stringers thinner.' if wide < 100
+      a = b = wide = nil
       put = lambda do |name, q, u, z, shape, mat|
         out[:pieces] << [name, shape.map { |p| p.map { |c| c.round(3) } }, wide, mat, false, [spot(q, u, (a + b) / 2) + [z], q['d']]]
       end
       lay['runs'].each_with_index do |q, i|
         n = q['n']
         up = lay['landings'][i]
+        a, b = span(lay, s, q)
+        wide = (b - a).round(3)
+        raise 'There is no room between the stringers. Make the stair wider or the stringers thinner.' if wide < 100
         treads = n - 1
         treads.times do |j|
-          stop = (j + 1) * s[:g] + s[:back]
+          stop = (j + 1) * s[:g] + s[:back] - (s[:behind] ? s[:rt] : 0.0)
           stop = q['len'] if j == treads - 1 && (up.nil? || s[:lt] > s[:r] - 0.5)
           long = stop - j * s[:g]
           put['Tread', q, j * s[:g], q['z0'] + (j + 1) * s[:r], [[0, 0], [long, 0], [long, -s[:tt]], [0, -s[:tt]]], 'mat_tread']
@@ -100,7 +113,8 @@ module JNRStair
           next if j >= treads && up.nil?
           high = s[:r] - (j < treads ? s[:tt] : s[:lt])
           next if high < 1
-          put['Riser', q, j * s[:g] + type['nosing'], q['z0'] + j * s[:r], [[0, 0], [s[:rt], 0], [s[:rt], high], [0, high]], 'mat_riser']
+          low = s[:behind] && j > 0 ? -s[:tt] : 0 # it covers the end of the tread below it
+          put['Riser', q, j * s[:g] + type['nosing'], q['z0'] + j * s[:r], [[0, low], [s[:rt], low], [s[:rt], high], [0, high]], 'mat_riser']
         end
       end
     end
@@ -113,8 +127,8 @@ module JNRStair
       a, b = lay['runs'][i], lay['runs'][i + 1]
       ends = [[1, s[:left]], [-1, s[:right]]].map do |side, kind|
         inset = kind == 'none' || (plate && kind != 'stringer') ? 0.0 : s[:wide]
-        from = Kernel.add(a['e'], Kernel.left(a['d']), side * (lay['width'] / 2 - inset))
-        to = Kernel.add(b['s'], Kernel.left(b['d']), side * (lay['width'] / 2 - inset))
+        from = Kernel.add(a['e'], Kernel.left(a['d']), side * (a['w'] / 2 - inset))
+        to = Kernel.add(b['s'], Kernel.left(b['d']), side * (b['w'] / 2 - inset))
         list = path(lay, side, inset)
         mine = list.select do |c|
           t = c[:s]
@@ -130,18 +144,17 @@ module JNRStair
     # One side of the stair as pieces, moved in by inset. Heights are those of the nosings and landings.
     def path(lay, side, inset)
       segs = []
-      half = lay['width'] / 2
-      corner = lambda { |p, d, k| Kernel.add(p, Kernel.left(d), k * half) }
+      corner = lambda { |p, r, k| Kernel.add(p, Kernel.left(r['d']), k * r['w'] / 2) }
       k = lay['riser'] / lay['going']
       lay['runs'].each_with_index do |q, i|
         z = q['z0'] + lay['riser']
         if q['len'] > 0.01
-          segs << { 'a' => corner[q['s'], q['d'], side] + [z], 'b' => corner[q['e'], q['d'], side] + [z + q['len'] * k], 'k' => 'run', 'run' => i, 'z0' => q['z0'] }
+          segs << { 'a' => corner[q['s'], q, side] + [z], 'b' => corner[q['e'], q, side] + [z + q['len'] * k], 'k' => 'run', 'run' => i, 'z0' => q['z0'] }
         end
         l = lay['landings'][i]
         b = lay['runs'][i + 1]
         next unless l && b
-        walk = rail.edge_walk(l['poly'], corner[q['e'], q['d'], side], corner[q['e'], q['d'], -side], corner[b['s'], b['d'], side])
+        walk = rail.edge_walk(l['poly'], corner[q['e'], q, side], corner[q['e'], q, -side], corner[b['s'], b, side])
         walk.each_cons(2) { |p, r| segs << { 'a' => p + [l['z']], 'b' => r + [l['z']], 'k' => 'flat', 'land' => i } if Math.hypot(*Kernel.sub(r, p)) > 0.5 }
       end
       segs.empty? ? [] : rail.pieces(segs, -side * inset, false)
@@ -152,7 +165,8 @@ module JNRStair
     # What a support passes, piece by piece: { :p, :q, :d, :len, :run or :land }
     # Round an inside corner stringers meet on the mitre. Carriages stop at it, as steps lie there.
     def side_items(lay, s, side, kind)
-      path(lay, side, s[:wide] / 2).map do |c|
+      inset = kind == 'carriage' ? [s[:in][side], [lay['runs'].map { |q| q['w'] }.min / 2 - s[:wide] - 20, 0].max].min : 0.0
+      path(lay, side, s[:wide] / 2 + inset).map do |c|
         t = c[:s]
         if kind == 'carriage'
           from, to = [c[:u], 0.0].max, [c[:u] + c[:len], t[:len]].min
@@ -191,15 +205,16 @@ module JNRStair
       runs = lay['runs']
       out = []
       m.times do |c|
-        v = lay['width'] * ((c + 1.0) / (m + 1) - 0.5)
+        share = (c + 1.0) / (m + 1) - 0.5
         items = nil
         runs.each_with_index do |q, i|
+          v = q['w'] * share
           next if q['len'] < 0.01 && lay['landings'][i].nil?
           items ||= back(lay, s, i, v, m)
           items << { p: spot(q, 0, v), q: spot(q, q['len'], v), d: q['d'], len: q['len'], run: i, u: 0.0 } if q['len'] > 0.01
           b = runs[i + 1]
           if b
-            a, z = spot(q, q['len'], v), spot(b, 0, v)
+            a, z = spot(q, q['len'], v), spot(b, 0, b['w'] * share)
             t = Kernel.sub(z, a)
             far = Kernel.dot(t, q['d'])
             if Kernel.dot(q['d'], b['d']) > 0.99999 && Kernel.cross(q['d'], t).abs < 1 && far > 1
@@ -228,7 +243,7 @@ module JNRStair
       x = Kernel.cross(way, e['d'])
       if x.abs > 0.05
         m.times do |c|
-          p = spot(e, e['len'], lay['width'] * ((c + 1.0) / (m + 1) - 0.5))
+          p = spot(e, e['len'], e['w'] * ((c + 1.0) / (m + 1) - 0.5))
           t = Kernel.cross(Kernel.sub(p, a), e['d']) / x - s[:wide] / 2 / x.abs
           along = Kernel.dot(Kernel.sub(Kernel.add(a, way, t), p), e['d'])
           next unless t < far && along > -s[:wide] && along < reach(outline(lay, s, i - 1, false), p, e['d']) + 1
@@ -306,7 +321,9 @@ module JNRStair
       place = lambda { |u| Kernel.add(p0, d, u) }
       sets.each_with_index do |list, i|
         line = { 'pts' => list.map { |u, z| place[u] + [z] }, 'closed' => false, 'off' => 0.0, 'n0' => i.zero? ? leg[:n0] : nil, 'n1' => i == sets.length - 1 ? leg[:n1] : nil }
-        faces = weld(above(sweep(line, s[:out]), FLOOR))
+        faces = above(sweep(line, s[:out]), s[:foot])
+        faces = above(faces.map { |f| f.reverse.map { |p| [p[0], p[1], -p[2]] } }, -s[:top]).map { |f| f.reverse.map { |p| [p[0], p[1], -p[2]] } } if s[:top] && faces.any?
+        faces = weld(faces)
         next if faces.empty?
         long = list.each_cons(2).map { |a, b| Math.hypot(b[0] - a[0], b[1] - a[1]) }.inject(0, :+)
         hide = []

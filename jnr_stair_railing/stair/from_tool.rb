@@ -81,7 +81,7 @@ module JNRStair
       d = JNRStair.draft(model)
       type = Store.types(model)[d['type']]
       @form = type['form']
-      [{ 'type' => d['type'], 'height' => d['top'] - d['base'], 'align' => d['align'], 'width' => d['width'], 'going' => d['going'] > 0 ? d['going'] : Kernel.calc_going(type, d['top'] - d['base']), 'last' => d['last'] }, type]
+      [{ 'type' => d['type'], 'height' => d['top'] - d['base'], 'align' => d['align'], 'width' => d['width'], 'going' => d['going'] > 0 ? d['going'] : Kernel.calc_going(type, d['top'] - d['base']), 'last' => d['last'], 'first' => d['first'] }, type]
     end
 
     def renew

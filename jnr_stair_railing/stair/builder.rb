@@ -107,7 +107,7 @@ module JNRStair
         prof = Kernel.profile(lay, i, type)
         next unless prof
         g = part(ents, pool, kept, "Run #{i + 1}")
-        w = lay['width']
+        w = q['w']
         face = g.entities.add_face(prof.map { |u, z| pt(*side(q, u, 1, w), z) })
         l = Kernel.left(q['d'])
         out = Geom::Vector3d.new(l[0], l[1], 0)
@@ -118,6 +118,13 @@ module JNRStair
         g = part(ents, pool, kept, ld['last'] ? 'Last step' : "Landing #{i + 1}")
         face = g.entities.add_face(Kernel.landing_plan(lay, i, type).map { |x, y| pt(x, y, ld['z']) })
         face.pushpull(face.normal.z > 0 ? -ld['t'] * MM : ld['t'] * MM)
+        BuildUp.curves(g.entities, 0.42) if ld['own'] == 'yes' # no lines across a curved side
+        paint(g, mats, nil)
+      end
+      if lay['first'] && !built
+        g = part(ents, pool, kept, 'First step')
+        face = g.entities.add_face(lay['first']['poly'].map { |x, y| pt(x, y, 0) })
+        face.pushpull(face.normal.z > 0 ? -lay['first']['t'] * MM : lay['first']['t'] * MM)
         paint(g, mats, nil)
       end
       pr = Store.nosing(model, type, group)
@@ -140,6 +147,7 @@ module JNRStair
         g.set_attribute(DICT, 'rev', g.get_attribute(DICT, 'rev').to_i + 1)
       end
       group.definition.description = "JNR #{lay['ramp'] ? 'Ramp' : 'Stair'}, type #{spec['type']}"
+      JNRStairRailing::Ifc.stair(group, lay['ramp'])
       locked.each { |g| g.locked = true }
       plain
     end
@@ -162,47 +170,72 @@ module JNRStair
     end
 
     # One strip is modelled once and repeated, however many steps there are.
-    # across: from where to where they go, counted from the middle. Nil is the whole width.
+    # across: gives from where to where the steps of a run go, counted from its middle. Nil is the whole width.
     def add_nosings(ents, strips, lay, type, pr, mat, across = nil)
       spots = pr ? Kernel.nosings(lay) : []
       if spots.empty?
         ents.erase_entities(strips) unless strips.empty?
         return
       end
-      from, to = across || [-lay['width'] / 2, lay['width'] / 2]
-      w = to - from
       loops = Profile.placed(pr, type['np_anchor'], type['np_x'], type['np_y'])
-      key = JSON.generate([loops, w, type['mat_nosing']])
+      # Along the open sides too, where asked. A stringer closes its side.
+      sides = %w[left right].map { |k| type["nos_#{k}"] && !(across && type["sup_#{k}"] == 'stringer') }
+      # At a landing the strip only runs along the front, as the next run may start right beside it.
+      groups = spots.group_by { |i, u, _| q = lay['runs'][i]; round = sides.any? && u < q['len'] - 1; a, b = across ? across.call(lay['runs'][i]) : [-q['w'] / 2, q['w'] / 2]; [a, b - a, round] }
+      # With more than one kind, each has a strip of its own.
+      if groups.length > 1 && strips.any?
+        ents.erase_entities(strips)
+        strips = []
+      end
+      groups.each do |(from, w, round), list|
+        key = JSON.generate([loops, w, type['mat_nosing']] + (round ? [sides, lay['going']] : []))
+        d = strip_for(ents, strips, key) do |x|
+          round ? strip_round(x.entities, loops, w, mat, sides, lay['going']) : strip(x.entities, loops, w, mat)
+          title(x, "#{type['np'] =~ /nosing/i ? '' : 'Nosing '}#{type['np']}, #{w.round} long")
+        end
+        list.each_with_index do |(i, u, z), n|
+          q = lay['runs'][i]
+          l = Kernel.left(q['d'])
+          a = Kernel.add(side(q, u, 0, w), l, from)
+          tr = Geom::Transformation.axes(pt(a[0], a[1], z), Geom::Vector3d.new(l[0], l[1], 0), Geom::Vector3d.new(-q['d'][0], -q['d'][1], 0), Z_AXIS)
+          s = strips[n]
+          if s
+            s.definition = d unless s.definition == d
+            s.transformation = tr
+          else
+            ents.add_instance(d, tr)
+          end
+        end
+        extra = strips[list.length..-1] || []
+        ents.erase_entities(extra) unless extra.empty?
+        strips = []
+      end
+    end
+
+    # The component for a strip: the one that is there, one made before, or a new one that the block fills.
+    def strip_for(ents, strips, key)
       defs = ents.model.definitions
       d = strips.any? ? strips.first.definition : nil
+      return d if d && d.get_attribute(DICT, 'strip') == key
       own = d && d.instances.length == strips.length
-      if d.nil? || d.get_attribute(DICT, 'strip') != key
-        found = defs.find { |x| x.get_attribute(DICT, 'strip') == key && x.instances.any? }
-        if found
-          d = found
-        else
-          d = defs.find { |x| x.get_attribute(DICT, 'strip') && x.instances.empty? } || defs.add('Nosing') unless own
-          d.entities.clear!
-          strip(d.entities, loops, w, mat)
-          d.set_attribute(DICT, 'strip', key)
-          title(d, "#{type['np'] =~ /nosing/i ? '' : 'Nosing '}#{type['np']}, #{w.round} long")
-        end
-      end
-      spots.each_with_index do |(i, u, z), n|
-        q = lay['runs'][i]
-        l = Kernel.left(q['d'])
-        a = Kernel.add(side(q, u, 0, w), l, from)
-        tr = Geom::Transformation.axes(pt(a[0], a[1], z), Geom::Vector3d.new(l[0], l[1], 0), Geom::Vector3d.new(-q['d'][0], -q['d'][1], 0), Z_AXIS)
-        s = strips[n]
-        if s
-          s.definition = d unless s.definition == d
-          s.transformation = tr
-        else
-          ents.add_instance(d, tr)
-        end
-      end
-      extra = strips[spots.length..-1] || []
-      ents.erase_entities(extra) unless extra.empty?
+      found = defs.find { |x| x.get_attribute(DICT, 'strip') == key && x.instances.any? }
+      return found if found
+      d = defs.find { |x| x.get_attribute(DICT, 'strip') && x.instances.empty? } || defs.add('Nosing') unless own
+      d.entities.clear!
+      yield d
+      d.set_attribute(DICT, 'strip', key)
+      d
+    end
+
+    # A strip along the front that goes on along the sides, mitred at the corners.
+    def strip_round(ents, loops, w, mat, sides, deep)
+      line = [[0.0, 0.0]]
+      line << [0.0, -deep] if sides[1]
+      line.unshift([w, 0.0])
+      line.unshift([w, -deep]) if sides[0]
+      made = ShapeBuild.swept('Nosing', line.map { |p| p + [0.0] }, loops, 'mat_nosing')
+      return strip(ents, loops, w, mat) if made.empty?
+      made.each { |_, solid, _| SlabBuild.sweep(ents, solid, mat) }
     end
 
     # A readable name for the Outliner and parts lists.

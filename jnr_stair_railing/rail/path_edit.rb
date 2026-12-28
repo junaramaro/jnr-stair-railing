@@ -4,11 +4,12 @@ module JNRRailing
   # the railing is built along what is there now. On a stair or ramp the line lies flat, at the height
   # of the upper floor, over a dashed drawing of the stair, as in Revit. Only its place in plan counts:
   # the heights always come from the steps, landings and floors under it. What was not moved keeps its place
-  # on the stair exactly. A path that passes over itself, as on a stair of several storeys, can not lie
-  # flat, so it keeps its heights.
+  # on the stair exactly. Where a path passes over itself in plan, as on a stair that turns back over its own
+  # start, the part above lies a little higher, joined by a short upright line.
   module PathEdit
     KEY = 'editing'.freeze
     FLAT = 'flat'.freeze # beside KEY: the height of a flat line
+    LIFT = 500.0 # how much higher a part lies that passes over an earlier part, mm
 
     module_function
 
@@ -67,28 +68,44 @@ module JNRRailing
 
     # The same line as it is drawn to be changed, and the height it lies at, or nil when it is not flat.
     def sketch(model, g, spec)
-      list = lines(model, g, spec)
-      return [list, nil] if spec['source']['kind'] == 'path'
-      flat = list.map { |l| l.map { |p| p[0, 2] }.each_with_object([]) { |p, o| o << p if o.empty? || Kernel.len(Kernel.sub(p, o[-1])) > 0.5 } }.select { |l| l.length > 1 }
-      return [list, nil] if over_itself?(flat)
-      z = level(host_of(model, g, spec))
-      [flat.map { |l| l.map { |p| p + [z] } }, z]
+      return [lines(model, g, spec), nil] if spec['source']['kind'] == 'path'
+      host = host_of(model, g, spec)
+      z = level(host)
+      path = marks(host, spec['source'], spec['skip'] || [], TopEnd.more(host, spec))
+      pts = path.map { |a| Trace.place(host, a)[0] }
+      gone = path.map { |a| a['x'] ? true : false }
+      zs = heights(pts, gone, z)
+      out = [[]]
+      zs.each_with_index do |h, i|
+        next (out << [] unless out[-1].empty?) if gone[i]
+        out[-1] << pts[i] + [h] << pts[i + 1] + [h]
+      end
+      [out.map { |l| l.each_with_object([]) { |p, k| k << p if k.empty? || Kernel.len(Kernel.sub(p, k[-1])) > 0.5 } }.select { |l| l.length > 1 }, z]
+    end
+
+    # The height each part of a flat line lies at. All the same, until a part would touch or cross an earlier one:
+    # from there on it lies higher.
+    def heights(pts, gone, z)
+      now = []
+      up = 0
+      pts.each_cons(2).each_with_index.map do |(a, b), i|
+        unless gone[i] || Kernel.len(Kernel.sub(b, a)) < 1
+          hit = now.any? do |c, d, k|
+            next Kernel.dot(Kernel.unit(Kernel.sub(b, a)), Kernel.unit(Kernel.sub(d, c))) < -0.9999 if k == now[-1][2] && !gone[k...i].any?
+            near?(a, b, c, d)
+          end
+          if hit
+            up += 1
+            now = []
+          end
+          now << [a, b, i]
+        end
+        z + up * LIFT
+      end
     end
 
     # The height of the upper floor, over the whole stair.
     def level(host) Trace.parts(host).flat_map { |q| [q['z']].concat(q['step'] ? q['step']['z'] : []).concat(q['k'] && q['u'] ? [q['z'] + q['k'] * q['u'][1]] : []) }.compact.map(&:to_f).max.round(3) end
-
-    # True when two parts of a line touch or cross in plan that do not follow each other.
-    def over_itself?(list)
-      legs = list.each_with_index.flat_map { |l, k| l.each_cons(2).map { |a, b| [a, b, k] } }.reject { |a, b, _| Kernel.len(Kernel.sub(b, a)) < 1 }
-      legs.each_index.any? do |i|
-        (i + 1...legs.length).any? do |j|
-          (a, b, k), (c, d, n) = legs[i], legs[j]
-          next Kernel.dot(Kernel.unit(Kernel.sub(b, a)), Kernel.unit(Kernel.sub(d, c))) < -0.9999 if j == i + 1 && k == n
-          near?(a, b, c, d)
-        end
-      end
-    end
 
     def near?(a, b, c, d)
       return true if [[a, c, d], [b, c, d], [c, a, b], [d, a, b]].any? { |p, *e| Trace.beside(p, e) < 1 }
@@ -96,10 +113,12 @@ module JNRRailing
       side[a, b, c] * side[a, b, d] < 0 && side[c, d, a] * side[c, d, b] < 0
     end
 
-    # The stair seen from above, as pairs of points: the front of every step and the edges.
-    def outline(host, z)
+    # The stair seen from above, as pairs of points: the front of every step and the edges. Each part of the
+    # stair lies as high as the line that goes over it.
+    def outline(host, z, over = {})
       Trace.parts(host).reject { |q| q['u'] && q['u'].any? { |v| v.abs > 1e5 } }.flat_map do |q|
-        if q['poly'] then q['poly'].each_with_index.map { |b, i| [q['poly'][i - 1], b] }
+        h = over[over.keys.min_by { |k| (k - q['pos']).abs }] || z
+        list = if q['poly'] then q['poly'].each_with_index.map { |b, i| [q['poly'][i - 1], b] }
         else
           a, b = q['u']
           w = q['w']
@@ -107,14 +126,25 @@ module JNRRailing
           n = q['kind'] == 'run' ? (0..((b - a) / q['g'] + 0.01).floor).map { |i| a + i * q['g'] } : []
           [w, -w].map { |v| [at[a, v], at[b, v]] } + (n + [a, b]).uniq { |u| u.round }.map { |u| [at[u, w], at[u, -w]] }
         end
-      end.map { |a, b| [a[0, 2] + [z], b[0, 2] + [z]] }.uniq
+        list.map { |a, b| [a[0, 2] + [h], b[0, 2] + [h]] }
+      end.uniq
+    end
+
+    # How high the line lies over each part of the stair: { place of the part in walking order => height }
+    def above(model, g, spec, host, z)
+      path = marks(host, spec['source'], spec['skip'] || [], TopEnd.more(host, spec)).map { |a| Trace.place(host, a) + [a['x'] ? true : false] }
+      zs = heights(path.map(&:first), path.map(&:last), z)
+      out = {}
+      zs.each_with_index { |h, i| (path[i][1]..path[i + 1][1]).each { |k| out[k] ||= h } }
+      out
     end
 
     def marks(host, src, skip, more = 0.0)
       on = lambda { |list| list.select { |a| Trace.place(host, a) } }
       path = src['path'] ? on[src['path']] : []
-      # When the runs it stood on are gone, the whole side of the stair is there to start from.
-      path.length > 1 ? path : on[Trace.nodes(host, src['side'], src['path'] ? [] : skip, more)]
+      # When the runs it stood on are gone, or only a gap is left, the whole side of the stair is there to start from.
+      some = path.each_cons(2).any? { |a, b| !a['x'] && Kernel.len(Kernel.sub(Trace.place(host, a)[0], Trace.place(host, b)[0])) > 1 }
+      some ? path : on[Trace.nodes(host, src['side'], src['path'] ? [] : skip, more)]
     end
 
     def height(host, p, pos)
@@ -145,18 +175,23 @@ module JNRRailing
         list.each { |l| g.entities.add_edges(l.map { |p| Builder.pt(p).transform(t) }) }
         g.set_attribute(DICT, KEY, JSON.generate(sorted(list)))
         z ? g.set_attribute(DICT, FLAT, z) : g.delete_attribute(DICT, FLAT)
-        guide(g, host_of(model, g, spec), z, t) if z
+        guide(g, host = host_of(model, g, spec), z, t, above(model, g, spec, host, z)) if z
         true
       end
       return @hand = g.persistent_id unless done # never tried again and again
-      flat = z ? ' It lies flat, over a dashed drawing of the stair. Heights come from the stair by themselves.' : spec['source']['kind'] == 'stair' ? ' The path passes over itself, so it is shown at its real heights.' : ''
+      flat = z ? ' It lies flat, over a dashed drawing of the stair. Heights come from the stair by themselves.' : ''
+      flat += ' Where it passes over itself, the upper part lies higher, joined by a short upright line. Leave that one as it is.' if z && list.flatten(1).map { |p| p[2].round }.uniq.length > 1
       Native.teach(z ? 'path_flat' : 'path', "This is the line of #{g.name}.#{flat} Change it with Line, Move and Eraser: erase a part to leave a gap. Click outside when you are done, and the railing is built along it.")
+      Panel.refresh # it was drawn when the group opened, before the line was there
     end
+
+    # Whether the open line lies at more than one height.
+    def over?(g) !g.get_attribute(DICT, FLAT).nil? && JSON.parse(g.get_attribute(DICT, KEY)).flatten(1).map { |p| p[2].round }.uniq.length > 1 end
 
     # Dashed guides to snap to, right beside the line. They never count as part of it, and moving or erasing
     # them does no harm.
-    def guide(g, host, z, t)
-      outline(host, z).each do |a, b|
+    def guide(g, host, z, t, over = {})
+      outline(host, z, over).each do |a, b|
         next if Kernel.len(Kernel.sub(b, a)) < 1
         c = g.entities.add_cline(*[a, b].map { |p| Builder.pt(p).transform(t) })
         c.stipple = '-' if c.respond_to?(:stipple=)
@@ -184,10 +219,16 @@ module JNRRailing
         edges.any? { |e| [e.start, e.end].any? { |v| v.edges.length > 2 } } ? 'lines cross or branch somewhere, and a railing follows one line.' : nil
       end
       list = found.map { |l| p = l[:pts].map { |q| LineLink.mm(q) }; { pts: p, closed: l[:closed] } }
-      list = flatten(list, z) if z
       was = JSON.parse(g.get_attribute(DICT, KEY))
-      now = sorted(list.map { |l| l[:closed] ? l[:pts] + [l[:pts][0]] : l[:pts] })
-      same = was.length == now.length && was.zip(now).all? { |a, b| a.flatten.zip(b.flatten).all? { |x, y| (x - y).abs < 0.3 } }
+      like = lambda do |l9|
+        now = sorted(l9.map { |l| l[:closed] ? l[:pts] + [l[:pts][0]] : l[:pts] })
+        was.length == now.length && was.zip(now).all? { |a, b| a.flatten.zip(b.flatten).all? { |x, y| (x - y).abs < 0.3 } }
+      end
+      same = like[list]
+      if z && !same
+        list = flatten(list, z, was.flatten(1).map { |p| p[2] }.uniq)
+        same = like[list]
+      end
       Builder.operation(model, 'Edit railing path', true) do
         restore(g)
         begin
@@ -219,19 +260,21 @@ module JNRRailing
     # ---------- from drawn lines to settings ----------
 
     # list: [{ pts:, closed: }, ...] in the railing's own axes. Several lines leave gaps between them.
-    # Drawn pieces in plan at one height. Pieces that meet in plan are one line, whatever height they were drawn at.
-    def flatten(list, z)
+    # Drawn pieces in plan. Pieces that meet in plan are one line, whatever height they were drawn at. Each point
+    # goes to the nearest of the heights the line lay at, which tells what it is over where the line crosses itself.
+    def flatten(list, z, at = [z])
+      far = lambda { |a, b| Kernel.len(Kernel.sub(a[0, 2], b[0, 2])) }
       list = list.map do |l|
-        p = l[:pts].map { |q| q[0, 2] + [z] }.each_with_object([]) { |q, o| o << q if o.empty? || Kernel.len(Kernel.sub(q, o[-1])) > 0.5 }
-        p.pop if l[:closed] && p.length > 1 && Kernel.len(Kernel.sub(p[0], p[-1])) <= 0.5
+        p = l[:pts].map { |q| q[0, 2] + [at.min_by { |h| (h - q[2]).abs }] }.each_with_object([]) { |q, o| o << q if o.empty? || far[q, o[-1]] > 0.5 }
+        p.pop if l[:closed] && p.length > 1 && far[p[0], p[-1]] <= 0.5
         { pts: p, closed: l[:closed] && p.length > 2 }
       end.select { |l| l[:pts].length > 1 }
       loop do
-        pair = list.permutation(2).find { |a, b| !a[:closed] && !b[:closed] && Kernel.len(Kernel.sub(a[:pts][-1], b[:pts][0])) < 1 } ||
-               list.combination(2).find { |a, b| !a[:closed] && !b[:closed] && [0, -1].any? { |k| Kernel.len(Kernel.sub(a[:pts][k], b[:pts][k])) < 1 } }
+        pair = list.permutation(2).find { |a, b| !a[:closed] && !b[:closed] && far[a[:pts][-1], b[:pts][0]] < 1 } ||
+               list.combination(2).find { |a, b| !a[:closed] && !b[:closed] && [0, -1].any? { |k| far[a[:pts][k], b[:pts][k]] < 1 } }
         break unless pair
         a, b = pair
-        p = Kernel.len(Kernel.sub(a[:pts][-1], b[:pts][0])) < 1 ? a[:pts] + b[:pts].drop(1) : Kernel.len(Kernel.sub(a[:pts][-1], b[:pts][-1])) < 1 ? a[:pts] + b[:pts].reverse.drop(1) : a[:pts].reverse + b[:pts].drop(1)
+        p = far[a[:pts][-1], b[:pts][0]] < 1 ? a[:pts] + b[:pts].drop(1) : far[a[:pts][-1], b[:pts][-1]] < 1 ? a[:pts] + b[:pts].reverse.drop(1) : a[:pts].reverse + b[:pts].drop(1)
         list = list.reject { |l| l.equal?(a) || l.equal?(b) } << { pts: p, closed: false }
       end
       list
@@ -239,17 +282,20 @@ module JNRRailing
 
     # The stair part a new point of a flat line belongs to. Of the parts under it, the one that comes next to its
     # neighbours along the old line. Past an end of the stair it stays on the floor there.
-    def under(host, q, line, old)
+    # legs: how high each part of that line lies.
+    def under(host, q, line, old, legs)
       parts = Trace.parts(host)
       flat = q[0, 2]
       first, last = parts.map { |x| x['pos'] }.minmax
       own = lambda { |k| Trace.place(host, old[k])[1] }
       pos = old.each_index.map(&own)
-      i = (0...line.length - 1).min_by { |k| Trace.beside(flat, [line[k][0, 2], line[k + 1][0, 2]]).round(1) }
+      # Where the line crosses itself, only the part that lies as high as the point counts.
+      high = legs.min_by { |h| (h - q[2]).abs }
+      i = (0...line.length - 1).select { |k| legs[k] == high }.min_by { |k| Trace.beside(flat, [line[k][0, 2], line[k + 1][0, 2]]).round(1) }
       span = [pos[i], pos[i + 1]].minmax
       tip = [[0, 1, first, first + 1], [-1, -2, last, last - 1]].find do |k, n, _, near|
         a, b = line[k][0, 2], line[n][0, 2]
-        (pos[k] - near).abs <= 1 && Kernel.dot(Kernel.sub(flat, a), Kernel.sub(a, b)) > 0 && (Trace.beside(flat, line.map { |p| p[0, 2] }) - Kernel.len(Kernel.sub(flat, a))).abs < 1 && parts.select { |x| !(x['u'] && x['u'].any? { |v| v.abs > 1e5 }) && (x['pos'] - pos[k]).abs <= 1 }.all? { |x| Trace.away(x, flat) > 1 }
+        (pos[k] - near).abs <= 1 && Kernel.dot(Kernel.sub(flat, a), Kernel.sub(a, b)) > 0 && (legs.uniq.length > 1 || (Trace.beside(flat, line.map { |p| p[0, 2] }) - Kernel.len(Kernel.sub(flat, a))).abs < 1) && high == legs[k] && parts.select { |x| !(x['u'] && x['u'].any? { |v| v.abs > 1e5 }) && (x['pos'] - pos[k]).abs <= 1 }.all? { |x| Trace.away(x, flat) > 1 }
       end
       return tip[2] if tip
       parts.min_by { |x| [Trace.away(x, flat).round(0), x['pos'] < span[0] ? span[0] - x['pos'] : x['pos'] > span[1] ? x['pos'] - span[1] : 0, x['k'] ? 0 : 1] }['pos']
@@ -257,9 +303,9 @@ module JNRRailing
 
     # The stair part of every new point of one line, and nil for those that were there before. What is drawn on from
     # the top stays on the upper floor, also when it comes back beside or over the stair. The same at the bottom.
-    def parts_of(host, p, line, old, first, last)
-      known = p.map { |q| line.index { |o| 3.times.all? { |c| (o[c] - q[c]).abs < 0.6 } } }
-      out = p.each_with_index.map { |q, i| known[i] ? nil : under(host, q, line, old) }
+    def parts_of(host, p, line, old, first, last, legs)
+      known = p.map { |q| same_point(line, q, legs) }
+      out = p.each_with_index.map { |q, i| known[i] ? nil : under(host, q, line, old, legs) }
       low, top = Trace.parts(host).map { |x| x['pos'] }.minmax
       at = lambda { |k| Trace.place(host, old[k])[1] }
       n = p.length
@@ -273,11 +319,21 @@ module JNRRailing
       out.each_with_index.map { |x, i| x && up && i > up ? top : x && down && i < down ? low : x }
     end
 
+    # Which point of the old line this is, or nil. legs: how high its parts lie, for a flat line.
+    def same_point(line, q, legs = nil)
+      return line.index { |o| 3.times.all? { |c| (o[c] - q[c]).abs < 0.6 } } unless legs
+      list = line.each_index.select { |i| 2.times.all? { |c| (line[i][c] - q[c]).abs < 0.6 } }
+      list.min_by { |i| [i > 0 ? legs[i - 1] : nil, legs[i]].compact.map { |h| (h - q[2]).abs }.min }
+    end
+
     def renew(model, g, spec, list, z = nil)
       src = spec['source'].reject { |k, _| k == 'line' }
       host = src['kind'] == 'path' ? nil : host_of(model, g, spec)
       old = host ? marks(host, src, spec['skip'] || [], TopEnd.more(host, spec)) : nil
       line = host ? old.map { |a| p, pos = Trace.place(host, a); p + [z || height(host, p, pos)] } : src['pts'].map { |p| p.map(&:to_f) }
+      legs = z && heights(line.map { |p| p[0, 2] }, old.map { |a| a['x'] ? true : false }, z)
+      # The same with the short upright lines, to see how far along it something is.
+      way = legs ? legs.each_with_index.flat_map { |h, i| [line[i][0, 2] + [h], line[i + 1][0, 2] + [h]] } : line
       if list.length == 1 && list[0][:closed]
         raise 'a railing on a stair can not go round in a closed line.' if host
         pts = list[0][:pts]
@@ -286,13 +342,13 @@ module JNRRailing
       end
       list = list.map { |l| l[:closed] ? l[:pts] + [l[:pts][0]] : l[:pts] }
       # Each part runs the way the railing did, and they come in the same order.
-      list = list.map { |p| along(line, p[0]) > along(line, p[-1]) ? p.reverse : p }.sort_by { |p| along(line, p[0]) }
+      list = list.map { |p| along(way, p[0]) > along(way, p[-1]) ? p.reverse : p }.sort_by { |p| along(way, p[0]) }
       return spec.merge('skip' => gaps(list), 'source' => src.merge('pts' => list.flatten(1), 'closed' => false)) unless host
       path = list.each_with_index.flat_map do |p, k|
-        p = straight(p, line)
-        on = z && parts_of(host, p, line, old, k.zero?, k == list.length - 1)
+        p = straight(p, line, legs)
+        on = z && parts_of(host, p, line, old, k.zero?, k == list.length - 1, legs)
         p.each_with_index.map do |q, i|
-          n = line.index { |o| 3.times.all? { |c| (o[c] - q[c]).abs < 0.6 } }
+          n = same_point(line, q, legs)
           pos = n ? nil : z ? on[i] : where(host, q)
           a = n ? old[n].reject { |c, _| c == 'x' } : Trace.anchor(host, q[0, 2], pos, pos)
           i == p.length - 1 && k < list.length - 1 ? a.merge('x' => true) : a
@@ -318,13 +374,14 @@ module JNRRailing
     end
 
     # Without points in the middle of a straight part, unless they were there before.
-    def straight(p, line)
+    def straight(p, line, legs = nil)
       out = p.dup
+      flat = lambda { |l| legs ? l.map { |q| q[0, 2] + [0.0] } : l }
       i = 1
       while i < out.length - 1
-        a, b, c = out[i - 1, 3]
+        a, b, c = flat[out[i - 1, 3]]
         u, v = Kernel.unit(Kernel.sub(b, a)), Kernel.unit(Kernel.sub(c, b))
-        Kernel.dot(u, v) > 0.999999 && line.none? { |o| Kernel.len(Kernel.sub(o, b)) < 0.6 } ? out.delete_at(i) : i += 1
+        Kernel.dot(u, v) > 0.999999 && flat[line].none? { |o| Kernel.len(Kernel.sub(o, b)) < 0.6 } ? out.delete_at(i) : i += 1
       end
       out
     end

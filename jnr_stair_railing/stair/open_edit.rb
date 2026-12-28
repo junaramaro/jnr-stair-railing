@@ -18,6 +18,12 @@ module JNRStair
 
     def by_hand?(g) g.persistent_id == @hand end
 
+    # The faces of a winding stair, for whoever wants to change them by hand.
+    def open_faces(group)
+      @faces = group.persistent_id
+      open(group)
+    end
+
     def open(group)
       model = group.model
       model.select_tool(nil)
@@ -37,8 +43,9 @@ module JNRStair
       if Store.stair?(now)
         remember(now) if editing?(now)
         spec = Store.spec(now)
+        return instead(model, now) { JNRStair.start_edit } if spec['wind'] && !editing?(now) && @faces != now.persistent_id
         return enter(model, now, spec) || true if spec['shape'] && !editing?(now)
-        return true if spec['shape']
+        return true if spec['shape'] || editing?(now)
         instead(model, now) { spec['complete'] ? JNRStair.start_edit : JNRStair.start_continue }
       elsif SlabBuild.edge?(now)
         instead(model, now) { JNRStair.start_slab(model) }
@@ -59,7 +66,7 @@ module JNRStair
     # Opening and closing are steps of their own for SketchUp. Undo goes past them.
     def skip_step(model, redo_)
       g = last(model)
-      return if g.nil? || by_hand?(g) || !(SlabBuild.edge?(g) || (Store.stair?(g) && Store.spec(g)['shape'].nil?))
+      return if g.nil? || by_hand?(g) || !(SlabBuild.edge?(g) || (Store.stair?(g) && Store.spec(g)['shape'].nil? && !editing?(g)))
       redo_ ? Sketchup.send_action('editRedo:') : Sketchup.undo
     end
 
@@ -83,7 +90,66 @@ module JNRStair
       end
       return @hand = g.persistent_id unless done # never tried again and again
       Native.teach('faces', "These are the steps of #{g.name}, seen from above. Change them with Line, Move and Eraser. Click outside when you are done, and the #{Plan.word(Store.type_of(model, g, spec))} is built again.")
+      Panel.refresh # it was drawn when the group opened, before the faces were there
       nil
+    end
+
+    # One landing of a stair as a flat face, to be changed like any other face. The runs stay in sight.
+    def landing(g, i)
+      model = g.model
+      if g.definition.instances.length > 1
+        Builder.operation(model, 'Make unique') { g.make_unique; true }
+      end
+      spec = Store.spec(g)
+      l = Kernel.layout(spec, Store.type_of(model, g, spec))['landings'][i]
+      return unless l
+      @hand = g.persistent_id # what opening it would start by itself
+      open(g)
+      @hand = nil
+      t = model.edit_transform
+      done = Builder.operation(model, "Change a landing's outline", true) do
+        g.entities.grep(Sketchup::Group).each { |e| e.hidden = true if e.name =~ /\A(Landing|Ground edge landing|Kerb landing) #{i + 1}\b/ }
+        f = g.entities.add_face(l['poly'].map { |x, y| Builder.pt(x, y, l['z']).transform(t) })
+        f.reverse! if f.normal.z < 0
+        g.set_attribute(DICT, KEY, "landing #{i}")
+        remember(g, true)
+        true
+      end
+      return model.close_active unless done
+      Native.teach('landing', 'This is the landing, seen from above. Change its outline with Line, Arc, Move and Eraser. Keep the two edges where the runs meet it. Click outside when you are done.')
+      Panel.refresh
+    end
+
+    def finish_landing(model, g, i)
+      spec = Store.spec(g)
+      type = Store.type_of(model, g, spec)
+      faces = drawn(g)
+      Builder.operation(model, "Change a landing's outline", true) do
+        lists = begin
+          outlines(g, faces)
+        rescue RuntimeError
+          []
+        end
+        holes = faces.any? { |f| f.loops.length > 1 }
+        now = lists.map { |l| l.map { |v| [v.position.x, v.position.y].map { |c| c.to_f / MM } } }
+        restore(g)
+        begin
+          raise 'its outline is gone.' if now.empty?
+          raise 'draw one closed outline, without lines across it.' if now.length > 1
+          raise 'a landing can not have a hole in it.' if holes
+          new = Plan.outline(spec, type, i, now[0])
+          if new != spec
+            Builder.build(g, new, type)
+            Panel.say('The landing has its new outline.')
+          end
+        rescue RuntimeError => e
+          Panel.say("The landing stays as it was: #{e.message} Press Ctrl+Z to go back to your outline.")
+        end
+        true
+      end
+      model.selection.clear
+      model.selection.add(g) if g.valid?
+      Panel.refresh
     end
 
     def drawn(g) g.entities.grep(Sketchup::Face) end
@@ -141,6 +207,7 @@ module JNRStair
 
     def finish(model, g)
       JNRStairRailing::Focus.done(model)
+      return finish_landing(model, g, g.get_attribute(DICT, KEY)[/\d+/].to_i) if g.get_attribute(DICT, KEY) =~ /\Alanding/
       spec = Store.spec(g)
       type = Store.type_of(model, g, spec)
       faces = drawn(g)
@@ -221,12 +288,25 @@ module JNRStair
       sx, sy, sz = [t.xscale, t.yscale, t.zscale].map(&:abs)
       back = turned?(t) && t.zaxis.z > 0
       out = spec.merge('height' => [spec['height'] * sz, Panel.lowest(type)].max.round(2))
+      if spec['wind']
+        k = (sx + sy) / 2
+        w = spec['wind'].merge('way' => back ? { 'left' => 'right', 'right' => 'left' }[spec['wind']['way']] : spec['wind']['way'])
+        return out.merge('wind' => w) if (k - 1).abs < 0.001
+        w = w.merge('inner' => (w['inner'].to_f * k).round(1))
+        lim = Kernel::LIMITS
+        fit = lambda { |v, r| [[v * k, r[0]].max, r[1]].min.round(1) }
+        return out.merge('wind' => w, 'width' => fit.call(Wind.width(spec, type), lim['width']), 'going' => fit.call(Kernel.going_of(spec, type), lim['going']))
+      end
       if spec['shape']
         steps = spec['shape']['steps'].map { |s| p = s['p'].map { |x, y| [x * sx, y * sy * (back ? -1 : 1)] }; s.merge('p' => back ? p.reverse : p) }
         return out.merge('shape' => spec['shape'].merge('steps' => steps))
       end
       lim = Kernel::LIMITS
       out['width'] = [[Kernel.width_of(spec, type) * sy, lim['width'][0]].max, lim['width'][1]].min.round(1) if (sy - 1).abs > 0.001
+      if (sx - 1).abs > 0.001 || (sy - 1).abs > 0.001
+        # Runs with a width of their own go along. A landing with an outline of its own gets its usual shape.
+        out['runs'] = spec['runs'].map { |r| r = r.reject { |k, _| k == 'outline' }; r['w'] ? r.merge('w' => [[r['w'] * sy, lim['width'][0]].max, lim['width'][1]].min.round(1)) : r }
+      end
       if (sx - 1).abs > 0.001 && !Kernel.ramp?(type)
         # Pulled longer: as many steps as the height needs, each one deeper.
         n = Kernel.steps(spec, type)[0].to_f
@@ -236,7 +316,7 @@ module JNRStair
       end
       return out unless back
       out['align'] = { 'left' => 'right', 'right' => 'left' }[spec['align']] || spec['align']
-      out.merge('runs' => spec['runs'].map { |r| r.merge('turn' => -r['turn'].to_f).merge(r['offset'] ? { 'offset' => [r['offset'][0], -r['offset'][1]] } : {}) })
+      out.merge('runs' => out['runs'].map { |r| r = r.merge('outline' => r['outline'].map { |x, y| [x, -y] }.reverse) if r['outline']; r.merge('turn' => -r['turn'].to_f).merge(r['offset'] ? { 'offset' => [r['offset'][0], -r['offset'][1]] } : {}) })
     end
   end
 end

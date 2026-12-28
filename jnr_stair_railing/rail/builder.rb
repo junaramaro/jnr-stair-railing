@@ -155,6 +155,7 @@ module JNRRailing
           'rev' => g.get_attribute(DICT, 'rev').to_i + 1, 'counts' => counts }.each { |k, v| g.set_attribute(DICT, k, v) }
       end
       group.definition.description = "JNR Railing, type #{spec['type']}"
+      JNRStairRailing::Ifc.railing(group)
       layout
     end
 

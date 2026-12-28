@@ -14,9 +14,12 @@ module JNRStair
       'ge_np' => '', 'ge_d' => 300.0, 'ge_w' => 200.0, 'ge_s' => 150.0,
       'kerb_left' => false, 'kerb_right' => false, 'kerb_h' => 105.0, 'kerb_w' => 100.0,
       'build' => 'concrete', 'tread_t' => 40.0, 'riser_on' => false, 'riser_t' => 12.0, 'land_kind' => 'plate',
-      'sup_left' => 'stringer', 'sup_right' => 'stringer', 'sup_mid' => 0.0, 'sup_np' => '', 'sup_t' => 12.0, 'sup_h' => 300.0, 'sup_up' => 40.0, 'mat_sup' => ''
+      'sup_left' => 'stringer', 'sup_right' => 'stringer', 'sup_mid' => 0.0, 'sup_np' => '', 'sup_t' => 12.0, 'sup_h' => 300.0, 'sup_up' => 40.0, 'mat_sup' => '',
+      'land_same' => false, 'riser_form' => 'slanted', 'lip' => 40.0, 'riser_join' => 'on', 'nos_left' => false, 'nos_right' => false,
+      'sup_top' => 'upright', 'sup_down' => 0.0, 'sup_in_left' => 0.0, 'sup_in_right' => 0.0
     }.freeze
     LAST = { 'last_t' => [50, 1000], 'last_len' => [100, 20_000] }.freeze # the last step at floor level
+    FIRST = { 'first_t' => [50, 1000], 'first_len' => [100, 20_000] }.freeze # a step at the level of the lower floor
     LIMITS = { 'riser' => [50, 400], 'going' => [100, 1000], 'width' => [300, 20_000], 'waist' => [50, 1000],
                'landing_t' => [50, 1000], 'landing_depth' => [0, 20_000], 'gap' => [0, 20_000], 'nosing' => [0, 60],
                'calc_r' => [0.1, 10], 'calc_g' => [0.1, 10], 'calc_target' => [100, 10_000], 'calc_min' => [0, 10_000],
@@ -24,10 +27,11 @@ module JNRStair
                'slope' => [2, 100], 'flight' => [0, 20_000], 'np_x' => [-500, 500], 'np_y' => [-500, 500],
                'toe' => [0, 1000], 'ge_d' => [50, 2000], 'ge_w' => [50, 2000], 'ge_s' => [0, 1000],
                'kerb_h' => [20, 500], 'kerb_w' => [30, 500],
-               'tread_t' => [3, 200], 'riser_t' => [1, 100], 'sup_mid' => [0, 5], 'sup_t' => [3, 500], 'sup_h' => [50, 1000], 'sup_up' => [-300, 500] }.freeze
+               'tread_t' => [3, 200], 'riser_t' => [1, 100], 'sup_mid' => [0, 5], 'sup_t' => [3, 500], 'sup_h' => [50, 1000], 'sup_up' => [-300, 500],
+               'lip' => [5, 300], 'sup_down' => [0, 1000], 'sup_in_left' => [0, 5000], 'sup_in_right' => [0, 5000] }.freeze
     # What is under the slab. cut: stops at the floor. thick: same thickness to the very end,
-    # so it runs on below the floor. flat: solid down to one level.
-    UNDER = %w[cut thick flat].freeze
+    # so it runs on below the floor. flat: solid down to one level. step: the underside has steps too.
+    UNDER = %w[cut thick flat step].freeze
     ENDS = %w[ge_bottom ge_top ge_left ge_right].freeze
     RAMP_UNIT = 100.0 # a ramp is measured in short pieces of about this length
     STARTERS = {
@@ -53,13 +57,18 @@ module JNRStair
       t['form'] = 'stair' unless t['form'] == 'ramp'
       t['mode'] = 'fit' unless t['mode'] == 'exact'
       t['under'] = 'cut' unless UNDER.include?(t['under'])
-      (%w[top_tread calc kerb_left kerb_right riser_on] + ENDS).each { |k| t[k] = t[k] ? true : false }
+      (%w[top_tread calc kerb_left kerb_right riser_on land_same nos_left nos_right] + ENDS).each { |k| t[k] = t[k] ? true : false }
       t['calc_min'], t['calc_max'] = [t['calc_min'], t['calc_max']].sort
       %w[mat_tread mat_riser mat_struct mat_nosing np np_anchor ge_np sup_np mat_sup].each { |k| t[k] = t[k].to_s }
       t['build'] = 'concrete' unless t['build'] == 'assembled'
       t['land_kind'] = 'plate' unless t['land_kind'] == 'slab'
       %w[sup_left sup_right].each { |k| t[k] = 'none' unless %w[none stringer carriage].include?(t[k]) }
       t['sup_mid'] = t['sup_mid'].round.to_f
+      t['riser_form'] = 'slanted' unless t['riser_form'] == 'straight'
+      t['riser_join'] = 'on' unless t['riser_join'] == 'behind'
+      t['sup_top'] = 'upright' unless t['sup_top'] == 'level'
+      t['landing_t'] = t['waist'] if t['land_same']
+      t['under'] = 'cut' if t['under'] == 'step' && t['form'] == 'ramp'
       t['nosing'] = [t['nosing'], t['going'] / 3].min
       t
     end
@@ -131,6 +140,14 @@ module JNRStair
       { 't' => built?(type) ? Assembled.landing_t(type) : at.call('t', 'last_t', type['landing_t']), 'len' => at.call('len', 'last_len', going_of(spec, type)) }
     end
 
+    # The same at the bottom: a stair can start with a step to stand on, level with the lower floor. Only when asked.
+    def head(spec, type)
+      own = spec['first']
+      return if ramp?(type) || !own.is_a?(Hash) || own['on'] != true
+      at = lambda { |k, lim, other| v = own[k].to_f; v > 0 ? [[v, FIRST[lim][0]].max, FIRST[lim][1]].min.to_f : other }
+      { 't' => built?(type) ? type['tread_t'] : at.call('t', 'first_t', type['landing_t']), 'len' => at.call('len', 'first_len', going_of(spec, type)) }
+    end
+
     # The same stair with that step as one more landing, and an empty run after it. So it is made, joined to the
     # steps and given its edges in the same way as any landing.
     def whole(lay)
@@ -138,7 +155,7 @@ module JNRStair
       return lay unless l
       q = lay['runs'].last
       z = q['z1']
-      lay.merge('runs' => lay['runs'] + [{ 'id' => nil, 's' => add(q['e'], q['d'], l['depth']), 'e' => add(q['e'], q['d'], l['depth']), 'd' => q['d'], 'n' => 0, 'first' => q['first'] + q['n'],
+      lay.merge('runs' => lay['runs'] + [{ 'id' => nil, 's' => add(q['e'], q['d'], l['depth']), 'e' => add(q['e'], q['d'], l['depth']), 'd' => q['d'], 'w' => q['w'], 'n' => 0, 'first' => q['first'] + q['n'],
                                           'z0' => z, 'z1' => z, 'len' => 0.0, 'under' => q['under'], 'end' => true }],
                 'landings' => lay['landings'] + [l], 'last' => nil)
     end
@@ -175,7 +192,8 @@ module JNRStair
     # Where the next run starts, and the landing outline between the two runs.
     # e, d: end centre and direction of the previous run. Outline starts at a
     # point from which the whole outline is visible.
-    def turn_from(e, d, run, w, depth, type)
+    # w: how wide the stair is. wa, wb: the same for the two runs, where they have a width of their own.
+    def turn_from(e, d, run, w, depth, type, wa = w, wb = w)
       turn = run['turn'].to_f
       depth = run['depth'].to_f if run['depth'] # this landing was lined up with something
       l = left(d)
@@ -184,24 +202,24 @@ module JNRStair
         st = add(add(e, d, f.to_f), l, s.to_f)
         d2 = rot(d, turn)
         l2 = left(d2)
-        pts = [w / 2, -w / 2].flat_map do |k|
-          a = add(e, l, k)
-          b = add(st, l2, k)
+        pts = [1, -1].flat_map do |k|
+          a = add(e, l, k * wa / 2)
+          b = add(st, l2, k * wb / 2)
           [a, add(a, d, depth), b, add(b, d2, -depth)]
         end
         poly = hull(pts)
         # Close together, that would reach into one of the runs, so it is cut to fit between them.
-        if [[e, [-d[0], -d[1]]], [st, d2]].any? { |p, v| fan(poly).any? { |t| strip(p, v, w).any? { |x| overlap?(t, x) } } }
-          poly = stretched(e, d, st, d2, w, depth, turn, type) || between(e, d, st, d2, w, depth, turn) || poly
+        if [[e, [-d[0], -d[1]], wa], [st, d2, wb]].any? { |p, v, x| fan(poly).any? { |t| strip(p, v, x).any? { |y| overlap?(t, y) } } }
+          poly = stretched(e, d, st, d2, w, depth, turn, type, wa, wb) || between(e, d, st, d2, wa, depth, turn, wb) || poly
         end
-        reach = poly.map { |p| sub(p, e) }.select { |p| dot(p, l).abs < w / 2 + 1 }.map { |p| dot(p, d) }.max || depth
+        reach = poly.map { |p| sub(p, e) }.select { |p| dot(p, l).abs < wa / 2 + 1 }.map { |p| dot(p, d) }.max || depth
         return [st, d2, poly, [[reach, 0.0].max, depth].min]
       end
       if u_turn?(turn)
         sg = turn > 0 ? 1 : -1
-        st = add(e, l, sg * (w + type['gap']))
-        a = add(e, l, -sg * w / 2)
-        b = add(st, l, sg * w / 2)
+        st = add(e, l, sg * ((wa + wb) / 2 + type['gap']))
+        a = add(e, l, -sg * wa / 2)
+        b = add(st, l, sg * wb / 2)
         pts = [a, add(a, d, depth), add(b, d, depth), b]
         return [st, [-d[0], -d[1]], tidy(pts), depth]
       end
@@ -209,70 +227,104 @@ module JNRStair
       d2 = rot(d, turn)
       l2 = left(d2)
       half = Math.tan(turn.abs * Math::PI / 360)
+      if turn.abs < 2 && (wa - wb).abs > 0.01
+        # Straight on, wider or narrower: both in the middle.
+        st = add(e, d, depth)
+        return [st, d2, tidy([add(e, l, wa / 2), add(e, l, -wa / 2), add(st, l2, -wb / 2), add(st, l2, wb / 2)]), depth]
+      end
       ex = [(depth - w * half) / 2, 0.0].max
-      p1 = add(e, l, sg * w / 2)
-      q1 = add(e, l, -sg * w / 2)
+      p1 = add(e, l, sg * wa / 2)
+      q1 = add(e, l, -sg * wa / 2)
       piv = add(p1, d, ex)
       p2 = add(piv, d2, ex)
-      st = add(p2, l2, -sg * w / 2)
-      q2 = add(p2, l2, -sg * w)
+      st = add(p2, l2, -sg * wb / 2)
+      q2 = add(p2, l2, -sg * wb)
       c = meet(q1, d, q2, d2)
       outer = if c.nil? then []
-              elsif w * half > depth && turn.abs > 90.5 then [add(q1, d, depth), add(q2, d2, -depth)]
+              elsif [wa, wb].max * half > depth && turn.abs > 90.5 then [add(q1, d, depth), add(q2, d2, -depth)]
               else [c]
               end
-      pts = [piv, p1, q1] + outer + [q2, p2]
-      [st, d2, tidy(pts), [w * half + 2 * ex, depth].min]
+      poly = tidy([piv, p1, q1] + outer + [q2, p2])
+      [st, d2, poly, wa == wb ? [w * half + 2 * ex, depth].min : ahead(poly, e, d, wa)]
+    end
+
+    # How far a run can go on over a landing before any part of its width leaves it.
+    def ahead(poly, e, d, w)
+      [-0.5, 0.0, 0.5].map { |k| Assembled.reach(poly, add(add(e, left(d), k * (w - 2)), d, 0.5), d) + 0.5 }.min
+    end
+
+    # The own outline of a landing, kept as places seen from the end of the run below it. Nil when it no longer
+    # meets both runs, or goes over one of them: the landing has its usual shape then.
+    def own_outline(q, e, d, st, d2, wa, wb)
+      l = left(d)
+      poly = tidy(q['outline'].map { |x, y| add(add(e, d, x.to_f), l, y.to_f) })
+      return if poly.length < 3 || poly.length > 200
+      return unless [[e, l, wa], [st, left(d2), wb]].all? { |p, n, w| [1, -1].all? { |k| c = add(p, n, k * w / 2); poly.each_index.any? { |i| beside?(c, poly[i - 1], poly[i]) } } }
+      area = poly.each_index.map { |i| cross(poly[i - 1], poly[i]) }.inject(:+)
+      poly = poly.reverse if area < 0
+      tris = fan(poly)
+      over = [[e, [-d[0], -d[1]], wa], [st, d2, wb]].any? { |p, v, w| strip(p, v, w).any? { |a| tris.any? { |b| overlap?(a, b) } } }
+      over || Profile.crossed?(poly) ? nil : poly
+    rescue RuntimeError
+      nil
+    end
+
+    def beside?(p, a, b)
+      v = sub(b, a)
+      n = dot(v, v)
+      return false if n < 1e-6
+      t = [[dot(sub(p, a), v) / n, 0].max, 1].min
+      sub(p, add(a, v, t)).map(&:abs).max < 1
     end
 
     def strip(p, v, w) run_plan({ 's' => p, 'e' => add(p, v, w), 'd' => v }, w) end
 
     # The usual landing for this turn, made longer towards each run. Nil when it would get shorter.
-    def stretched(e, d, st, d2, w, depth, turn, type)
+    def stretched(e, d, st, d2, w, depth, turn, type, wa = w, wb = w)
       return nil if turn.abs < 2 || turn.abs > 178
-      s0, = turn_from(e, d, { 'turn' => turn }, w, depth, type)
+      s0, = turn_from(e, d, { 'turn' => turn }, w, depth, type, wa, wb)
       v = sub(st, s0)
       k = cross(d, d2)
       x = cross(v, d2) / k
       y = cross(d, v) / k
       return nil if x < -0.5 || y < -0.5
-      _, _, poly = turn_from(add(e, d, x), d, { 'turn' => turn }, w, depth, type)
+      _, _, poly = turn_from(add(e, d, x), d, { 'turn' => turn }, w, depth, type, wa, wb)
       l, l2 = left(d), left(d2)
       far = [[add(e, d, x), l, d, -x], [st, l2, d2, 0.0]]
       # Its corners at the two runs, moved out to where the runs really are.
       poly = poly.map do |p|
         a, n, way, _ = far[0]
         b = add(s0, d, x)
-        if [w / 2, -w / 2].any? { |h| sub(p, add(a, n, h)).map(&:abs).max < 0.5 } then add(p, way, -x)
-        elsif [w / 2, -w / 2].any? { |h| sub(p, add(b, l2, h)).map(&:abs).max < 0.5 } then add(p, d2, y)
+        if [wa / 2, -wa / 2].any? { |h| sub(p, add(a, n, h)).map(&:abs).max < 0.5 } then add(p, way, -x)
+        elsif [wb / 2, -wb / 2].any? { |h| sub(p, add(b, l2, h)).map(&:abs).max < 0.5 } then add(p, d2, y)
         else p
         end
       end
       # The inside corner may have been one of them.
       sg = turn >= 0 ? 1 : -1
-      inner = meet(add(e, l, sg * w / 2), d, add(st, l2, sg * w / 2), d2)
-      i = inner && poly.index { |p| sub(p, add(e, l, sg * w / 2)).map(&:abs).max < 0.5 }
+      inner = meet(add(e, l, sg * wa / 2), d, add(st, l2, sg * wb / 2), d2)
+      i = inner && poly.index { |p| sub(p, add(e, l, sg * wa / 2)).map(&:abs).max < 0.5 }
       return tidy(poly) unless i && poly.none? { |p| sub(p, inner).map(&:abs).max < 0.5 }
       tidy([inner] + poly.rotate(i))
     end
 
     # A landing between two runs whose ends are closer than the landing is deep, or not level
     # with each other. Nil when nothing sensible fits.
-    def between(e, d, st, d2, w, depth, turn)
+    def between(e, d, st, d2, w, depth, turn, wb = w)
       l = left(d)
       at = lambda { |x, y| add(add(e, d, x), l, y) }
       if turn.abs >= 170
         f, s = dot(sub(st, e), d), dot(sub(st, e), l)
         g = s >= 0 ? 1 : -1
         far = [f, 0.0].max + depth
-        inner, near = g * w / 2, s - g * w / 2
+        inner, near = g * w / 2, s - g * wb / 2
         # Starts at the inside corner, from which all of it can be seen.
         inside = f > 0 ? at[f, inner] : at[0, near]
-        pts = [inside, at[0, inner], at[0, -inner], at[far, -inner], at[far, s + g * w / 2], at[f, s + g * w / 2], at[f, near]]
+        pts = [inside, at[0, inner], at[0, -inner], at[far, -inner], at[far, s + g * wb / 2], at[f, s + g * wb / 2], at[f, near]]
         return tidy(pts)
       end
       l2 = left(d2)
-      pts = [w / 2, -w / 2].flat_map { |k| [add(e, l, k), add(add(e, l, k), d, depth), add(st, l2, k), add(add(st, l2, k), d2, -depth)] }
+      pts = [1, -1].flat_map { |k| a, b = k * w / 2, k * wb / 2; [add(e, l, a), add(add(e, l, a), d, depth), add(st, l2, b), add(add(st, l2, b), d2, -depth)] }
       poly = clip(clip(hull(pts), e, d), st, [-d2[0], -d2[1]])
       poly.length < 3 ? nil : tidy(poly)
     end
@@ -324,6 +376,7 @@ module JNRStair
 
     # Keeps the run list in step with the number of risers now needed.
     def rebalance(spec, type)
+      spec = Wind.fresh(spec, type) if spec['wind'] && !ramp?(type)
       return Shape.settle(spec, type) if spec['shape']
       n, r, = steps(spec, type)
       runs = spec['runs'].map(&:dup)
@@ -371,6 +424,7 @@ module JNRStair
       g = going_of(spec, type)
       depth = landing_depth(type, w)
       shift = { 'left' => -w / 2, 'right' => w / 2 }[spec['align']] || 0.0
+      own = lambda { |q| v = q['w'].to_f; v > 0 ? [[v, LIMITS['width'][0]].max, LIMITS['width'][1]].min.to_f : w }
       e = [0.0, shift]
       d = [1.0, 0.0]
       k = 0
@@ -379,15 +433,20 @@ module JNRStair
       spec['runs'].each_with_index do |q, i|
         z = k * r
         if i > 0
-          st, d2, poly, dep = turn_from(e, d, q, w, depth, type)
-          lands << { 'poly' => poly, 'z' => z, 't' => built?(type) ? Assembled.landing_t(type) : type['landing_t'], 'depth' => dep }
+          wa = runs.last['w']
+          st, d2, poly, dep = turn_from(e, d, q, w, depth, type, wa, own.call(q))
+          if q['outline']
+            mine = own_outline(q, e, d, st, d2, wa, own.call(q))
+            poly, dep = mine, ahead(mine, e, d, wa) if mine
+          end
+          lands << { 'poly' => poly, 'z' => z, 't' => built?(type) ? Assembled.landing_t(type) : type['landing_t'], 'depth' => dep }.merge(q['outline'] ? { 'own' => mine ? 'yes' : 'lost' } : {})
         else
           st = e
           d2 = d
         end
         n = q['n'].to_i
         len = (ramp?(type) ? n : n - 1) * g
-        runs << { 'id' => q['id'] || i, 's' => st, 'd' => d2, 'n' => n, 'first' => k, 'z0' => z, 'z1' => z + n * r, 'len' => len,
+        runs << { 'id' => q['id'] || i, 's' => st, 'd' => d2, 'w' => own.call(q), 'n' => n, 'first' => k, 'z0' => z, 'z1' => z + n * r, 'len' => len,
                   'e' => add(st, d2, len) }
         k += n
         e = runs.last['e']
@@ -396,26 +455,31 @@ module JNRStair
       # A one-riser run has no body, so the landing above it closes the riser.
       runs.each_with_index { |q, i| lands[i]['t'] += r if q['len'] < 0.01 && lands[i] } unless built?(type)
       zb = -(type['under'] == 'flat' ? type['toe'] : 0.0)
-      ground(runs, lands, built?(type) ? 'cut' : type['under'], zb, w)
+      ground(runs, lands, built?(type) ? 'cut' : type['under'], zb)
       last = k >= count && runs.any? && tail(spec, type)
       if last
         q = runs.last
         one = q['len'] < 0.01 && !built?(type) ? r : 0.0 # it closes the only riser of that run too
-        poly = [[0, 1], [0, -1], [last['len'], -1], [last['len'], 1]].map { |u, s| add(add(q['e'], q['d'], u), left(q['d']), s * w / 2) }
+        poly = [[0, 1], [0, -1], [last['len'], -1], [last['len'], 1]].map { |u, s| add(add(q['e'], q['d'], u), left(q['d']), s * q['w'] / 2) }
         last = { 'poly' => poly, 'z' => q['z1'], 't' => [last['t'] + one, q['z1']].min, 'depth' => last['len'], 'last' => true, 'under' => 'cut' }
       end
-      { 'last' => last || nil, 'zb' => zb, 'ramp' => ramp?(type), 'count' => count, 'placed' => k, 'riser' => r, 'going' => g, 'width' => w, 'short' => short,
+      first = runs.any? && head(spec, type)
+      if first
+        q = runs[0]
+        first = first.merge('poly' => [[0, 1], [1, 1], [1, -1], [0, -1]].map { |u, s| add(add(q['s'], q['d'], u * (first['len'] + type['nosing']) - first['len']), left(q['d']), s * q['w'] / 2) })
+      end
+      { 'first' => first || nil, 'last' => last || nil, 'zb' => zb, 'ramp' => ramp?(type), 'count' => count, 'placed' => k, 'riser' => r, 'going' => g, 'width' => w, 'short' => short,
         'runs' => runs, 'landings' => lands, 'height' => spec['height'].to_f, 'depth' => depth }
     end
 
     # Decides what is under each run and landing. A part that passes over a lower one can not
     # be solid to the ground, so it keeps the normal slab.
-    def ground(runs, lands, under, zb, w)
+    def ground(runs, lands, under, zb)
       done = []
       runs.each_with_index do |q, i|
         q['under'] = under
-        next if under == 'cut'
-        parts = [[q, q['len'] < 0.01 ? [] : run_plan(q, w)]]
+        next if under == 'cut' || under == 'step'
+        parts = [[q, q['len'] < 0.01 ? [] : run_plan(q, q['w'])]]
         parts << [lands[i], fan(lands[i]['poly'])] if lands[i]
         parts.each do |part, tris|
           part['over'] = tris.any? { |a| done.any? { |b| overlap?(a, b) } }
@@ -425,7 +489,7 @@ module JNRStair
       end
       lands.each do |l|
         if l['under'] == 'flat' then l['t'] = l['z'] - zb
-        elsif under == 'cut' then l['t'] = [l['t'], l['z']].min # never below the base
+        elsif under == 'cut' || under == 'step' then l['t'] = [l['t'], l['z']].min # never below the base
         end
       end
     end
@@ -436,7 +500,16 @@ module JNRStair
       [[a[0], a[1], b[1]], [a[0], b[1], b[0]]]
     end
 
-    def fan(poly) (1..poly.length - 2).map { |k| [poly[0], poly[k], poly[k + 1]] } end
+    # Triangles that cover an outline. All of ours can be seen from their first corner. One that was drawn may not.
+    def fan(poly)
+      list = (1..poly.length - 2).map { |k| [poly[0], poly[k], poly[k + 1]] }
+      return list if poly.length < 5
+      ways = list.map { |a, b, c| cross(sub(b, a), sub(c, a)) }
+      return list if ways.min > -1 || ways.max < 1
+      Shape.ears(ways.inject(:+) > 0 ? poly : poly.reverse)
+    rescue StandardError
+      list
+    end
 
     # True when two triangles share more than a touching edge.
     def overlap?(a, b, tol = 5.0)
@@ -463,7 +536,7 @@ module JNRStair
       return if up.nil? || lay['ramp'] || q['len'] < 0.01
       deep = type['nosing'] + 50.0
       l = left(q['d'])
-      box = [[0, 1], [deep, 1], [deep, -1], [0, -1]].map { |u, k| add(add(q['e'], q['d'], u), l, k * lay['width'] / 2) }
+      box = [[0, 1], [deep, 1], [deep, -1], [0, -1]].map { |u, k| add(add(q['e'], q['d'], u), l, k * q['w'] / 2) }
       box.all? { |p| holds?(up['poly'], p) } && holds?(up['poly'], add(q['e'], q['d'], deep / 2)) ? deep : nil
     end
 
@@ -487,7 +560,7 @@ module JNRStair
       return poly unless deep
       q = lay['runs'][i]
       l = left(q['d'])
-      ends = [1, -1].map { |k| add(q['e'], l, k * lay['width'] / 2) }
+      ends = [1, -1].map { |k| add(q['e'], l, k * q['w'] / 2) }
       same = lambda { |a, b| sub(a, b).map(&:abs).max < 0.5 }
       # Walked round the outline, the front is the edge that both ends of the run are on.
       at = poly.each_index.find do |k|
@@ -534,6 +607,11 @@ module JNRStair
       end
       (lay['ramp'] ? 0 : q['n']).times do |j|
         last = j == q['n'] - 1
+        # An upright riser under a front edge that sticks out.
+        if type['riser_form'] == 'straight' && pts.last[0] - j * g > 0.5
+          under = z0 + (j + 1) * r - [type['lip'], r * 0.9].min
+          pts << [pts.last[0], under] << [j * g, under]
+        end
         pts << [j * g, z0 + (j + 1) * r]
         next if last
         lip = nos
@@ -552,6 +630,27 @@ module JNRStair
         return tidy(pts)
       end
       floor = i.zero? ? z0 : z0 - lay['landings'][i - 1]['t']
+      if q['under'] == 'step'
+        # As thick behind every riser as it is under every step.
+        t = type['waist']
+        x = pts.last[0]
+        far = up ? len + up['depth'] / (up['last'] ? 2 : 1) : x
+        saw = (0...q['n'] - 1).map { |j| [j * g + nos + t, z0 + (j + 1) * r - t] } # where each part of the underside starts
+        ends = [len + nos + t, far].min
+        if up && z1 - up['t'] > saw.last[1] + 0.5 && ends > x + 0.5 then pts << [x, z1 - up['t']] << [ends, z1 - up['t']]
+        else ends = x
+        end
+        saw.reverse_each do |u, z|
+          next if u > ends - 0.01 && !u.equal?(saw[0][0])
+          v = [z, floor].max
+          pts << [ends, v]
+          pts << [ends = [u, ends].min, v]
+        end
+        pts << [ends, floor] if ends > (i.zero? ? nos : 0.0) + 0.5
+        pts << [i.zero? ? nos : 0.0, floor]
+        pts << [0.0, z0] unless i.zero?
+        return tidy(pts)
+      end
       if q['under'] == 'thick'
         floor = -1e9 if i.zero?
         sof = lambda { |u| [z0 + (u - nos) * slope - drop, floor].max }
@@ -600,13 +699,13 @@ module JNRStair
       runs = lay['runs'].map do |q|
         l = left(q['d'])
         side = lambda do |s|
-          a = add(q['s'], l, s * w / 2)
-          b = add(q['e'], l, s * w / 2)
+          a = add(q['s'], l, s * q['w'] / 2)
+          b = add(q['e'], l, s * q['w'] / 2)
           b = add(b, q['d'], lay['last']['depth']) if lay['last'] && q.equal?(lay['runs'].last)
           [[a[0], a[1], q['z0'] + (lay['ramp'] ? 0 : lay['riser'])], [b[0], b[1], q['z1']]].map { |p| p.map { |v| v.round(3) } }
         end
         { 'id' => q['id'], 'left' => side[1], 'right' => side[-1], 'risers' => q['n'], 'first' => q['first'] + 1,
-          'dir' => q['d'], 'start' => q['s'], 'z' => q['z0'] }
+          'dir' => q['d'], 'start' => q['s'], 'z' => q['z0'] }.merge((q['w'] - w).abs > 0.01 ? { 'w' => q['w'] } : {})
       end
       { 'form' => lay['ramp'] ? 'ramp' : 'stair', 'riser' => lay['riser'], 'going' => lay['going'], 'width' => w, 'runs' => runs,
         'landings' => lay['landings'].map { |l| { 'outline' => l['poly'], 'z' => l['z'] } } }
@@ -640,7 +739,7 @@ module JNRStair
       end
       turn = 180.0 * side if turn.abs > 150
       run = { 'n' => 1, 'turn' => turn }
-      st, d2 = turn_from(e, d, run, lay['width'], lay['depth'], type)
+      st, d2 = turn_from(e, d, run, lay['width'], lay['depth'], type, q['w'])
       run['n'] = steps_for(dot(sub(pt, st), d2), lay, left_over, type)
       run
     end

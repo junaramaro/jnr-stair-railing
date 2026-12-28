@@ -63,7 +63,7 @@ module JNRStairRailingRules
     check 'S12', 'steps are opened in one place on each side', where(/\.start_operation\b/) { |f, _| f =~ %r{/(stair|rail)/builder\.rb\z} }
     check 'S11', 'undo is only pressed to pass an opened group', where(/Sketchup\.undo|editUndo:/) { |f, _| f.end_with?('stair/open_edit.rb') }
     check 'S9', 'observers only pass the word on', @code.flat_map { |f, t| t.scan(/^  class (\w+Watch)\b.*?^  end/m).empty? ? [] : t.split(/^  class /).drop(1).select { |c| c =~ /\A\w+Watch\b/ && c =~ /start_operation|set_attribute|erase|add_group|select_tool/ }.map { |c| "#{f} #{c[/\w+/]}" } }
-    check 'S13', 'settings are only written to our own dictionaries', where(/set_attribute\(\s*['"](?!JNR_Stair|JNR_Railing)/)
+    check 'S13', 'settings are only written to our own dictionaries', where(/set_attribute\(\s*['"](?!JNR_Stair|JNR_Railing|JNR_Notes)/)
     check 'S22', "only Align's api.rb is used", lines.select { |_, _, l| l =~ /AlignDistribute(::|\.)(?!API_VERSION)/ }.map { |f, n, _| "#{f}:#{n}" }
     # ---- what others rely on ----
     all = @code.values.join

@@ -25,6 +25,9 @@ module JNRStair
 
     module_function
 
+    # The narrowest place.
+    def narrow(lay) (lay['runs'].map { |q| q['w'] } + (lay['runs'].empty? ? [lay['width']] : [])).min end
+
     def get(id)
       LIST[id] || LIST['none']
     end
@@ -35,7 +38,7 @@ module JNRStair
       out = []
       f = lambda { |v| v.round.to_s }
       out << ['bad', "Slope 1 in #{f[type['slope']]} is steeper than 1 in 12."] if type['slope'] < 12 - 1e-6
-      out << ['bad', "Width #{f[lay['width']]} mm is under 914 mm, before handrails."] if lay['width'] < 914
+      out << ['bad', "Width #{f[narrow(lay)]} mm is under 914 mm, before handrails."] if narrow(lay) < 914
       lay['runs'].each_with_index { |q, i| h = q['z1'] - q['z0']; out << ['bad', "Run #{i + 1} rises #{f[h]} mm without a landing. The limit is 762 mm."] if h > 762.5 }
       lay['landings'].each_with_index { |l, i| out << ['bad', "Landing #{i + 1} is #{f[l['depth']]} mm long. It needs 1525 mm."] if l['depth'] < 1524 }
       if lay['height'] > 152.5
@@ -54,7 +57,7 @@ module JNRStair
       bad = lambda { |t| out << ['bad', t] }
       r = lay['riser']
       g = lay['going']
-      w = lay['width']
+      w = narrow(lay)
       return ramp(id, c, type, lay) if lay['ramp']
       if c['riser_max']
         bad.call("Riser #{f[r]} mm is over the #{f[c['riser_max']]} mm maximum.") if r > c['riser_max'] + TOL

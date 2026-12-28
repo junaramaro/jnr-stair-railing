@@ -297,13 +297,24 @@ module JNRStair
           top = [(i + 1) * r] * 2
           a = low
           low = (i + 1) * r - drop unless land
+          a = low = [i * r - type['waist'] + (land ? r : 0), 0.0].max if under == 'step' # flat under every step
           s = [a, low].map { |t| under == 'flat' ? zb : under == 'cut' ? [t, 0.0].max : t }
-          s = [top[0] - type['waist']] * 2 if body == 'treads'
+          s = [top[0] - (spec['wind'] && K.built?(type) ? type['tread_t'] : type['waist'])] * 2 if body == 'treads'
         end
         q.merge(top: top, low: s, land: land, up: ramp ? 0.0 : (i == n - 1 && K.last?(spec, type) ? 0.0 : r))
       end
-      { 'shape' => list, 'body' => body, 'zb' => zb, 'ramp' => ramp, 'count' => count, 'placed' => count, 'riser' => ramp ? h / n : r, 'going' => ramp ? run / n : g,
+      { 'spec' => spec['wind'] && spec, 'wound' => !spec['wind'].nil?, 'first' => first_step(spec, type, rings[0][:in]), 'column' => (Wind.column(spec, { 'height' => h }, type) if spec['wind']), 'shape' => list, 'body' => body, 'zb' => zb, 'ramp' => ramp, 'count' => count, 'placed' => count, 'riser' => ramp ? h / n : r, 'going' => ramp ? run / n : g,
         'width' => wide, 'short' => 0.0, 'runs' => [], 'landings' => [], 'height' => h, 'depth' => wide, 'slope' => ramp ? run / h : nil }
+    end
+
+    # The step at the level of the lower floor, in front of the first riser.
+    def first_step(spec, type, front)
+      h = K.head(spec, type)
+      return unless h
+      v = K.sub(front[-1], front[0])
+      n = Math.hypot(*v)
+      back = [v[1] / n * h['len'], -v[0] / n * h['len']]
+      h.merge('poly' => front.map { |p| p[0, 2] } + [K.add(front[-1], back), K.add(front[0], back)])
     end
 
     # ---------- solids ----------
@@ -336,6 +347,10 @@ module JNRStair
           n = faces.length
           wall(faces, s[:in], z, z, s[:top][0], s[:top][0])
           risers.concat(faces[n..-1]) unless lay['ramp']
+          under = k.zero? ? z : list[i - 1][:low][1]
+          # Where the underside goes up or down in a step of its own.
+          wall(faces, list[i - 1][:out], under, under, s[:low][0], s[:low][0]) if s[:low][0] > under + 0.01
+          wall(faces, s[:in], s[:low][0], s[:low][0], under, under) if s[:low][0] < under - 0.01
           wall(faces, s[:out], s[:low][1], s[:low][1], s[:top][1], s[:top][1]) if k == ids.length - 1
         end
         [name, stitch(faces), risers]

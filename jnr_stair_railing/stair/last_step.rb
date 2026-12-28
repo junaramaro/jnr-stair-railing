@@ -36,6 +36,27 @@ module JNRStair
       look(model, g)
     end
 
+    # The same for a step at the lower floor. Off unless asked for.
+    def first_state(g, spec, type)
+      return if Kernel.ramp?(type)
+      own = spec['first'] || {}
+      head = Kernel.head(spec.merge('first' => own.merge('on' => true)), type)
+      { 'on' => own['on'] == true, 't' => head['t'].round(1), 'len' => head['len'].round(1), 'own_t' => own['t'].to_f > 0, 'own_len' => own['len'].to_f > 0, 'thick' => !Kernel.built?(type) }
+    end
+
+    def set_first(model, g, key, value)
+      spec = g ? Store.spec(g) : { 'first' => JNRStair.draft(model)['first'] }
+      own = spec['first'] || {}
+      if key == 'first' then own = own.merge('on' => value ? true : false)
+      else
+        k = key.sub('first_', '')
+        num = Float(value) rescue nil
+        own = num ? own.merge(k => [[num, Kernel::FIRST[key][0]].max, Kernel::FIRST[key][1]].min.to_f) : own.reject { |x, _| x == k }
+      end
+      return if own == spec['first']
+      g ? Panel.edit(model, g, 'First step') { |s| s.merge('first' => own) } : JNRStair.draft(model)['first'] = own
+    end
+
     # Notices when the step is made where a floor already is. Two at one place would flicker and count double.
     def look(model, g)
       name = nil
@@ -58,7 +79,7 @@ module JNRStair
       up = Geom::Vector3d.new(0, 0, 1)
       mine.each { |x| x.hidden = true }
       found = [[0.25, -0.3], [0.25, 0.3], [0.5, 0.0], [0.75, -0.3], [0.75, 0.3]].map do |u, v|
-        p = Kernel.add(Kernel.add(q['e'], q['d'], l['depth'] * u), Kernel.left(q['d']), lay['width'] * v)
+        p = Kernel.add(Kernel.add(q['e'], q['d'], l['depth'] * u), Kernel.left(q['d']), q['w'] * v)
         from = Builder.pt(p[0], p[1], l['z'] - l['t'] / 2).transform(tr)
         hit = model.raytest([from, up], true)
         next unless hit && from.distance(hit[0]) <= (l['t'] / 2 + 30) * MM && hit[1].last.is_a?(Sketchup::Face)
