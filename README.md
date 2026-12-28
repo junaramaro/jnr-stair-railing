@@ -169,7 +169,7 @@ End a railing on a wall and it follows that wall when it moves:
 
 ## Install
 
-1. Download `dist/jnr_stair_railing_2.18.1.rbz`.
+1. Download `dist/jnr_stair_railing_2.18.2.rbz`.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > JNR Stair and Railing**.
 

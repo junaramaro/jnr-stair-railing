@@ -529,7 +529,8 @@ module JNRRailing
     end
 
     # The pieces of a handrail end that turns down: an upright one, and one back to the post. The top line of the rail
-    # is on the outside of both bends. e: the end of the rail, d: the way it goes there, home: the place of the post.
+    # is on the outside of both bends, so on the way back the rail is upside down ('roll'), or a handrail that is not
+    # the same above and below would not fit at the lower bend. e: the end of the rail, d: the way it goes there, home: the place of the post.
     def turn_down(out, e, d, home, tip, index, off, tall)
       low = add(e, [0.0, 0.0, -1.0], tip[:down])
       back = tip[:way] == 'post'
@@ -537,13 +538,12 @@ module JNRRailing
                         'n0' => unit([d[0], d[1], -1.0]), 'n1' => back ? unit([-d[0], -d[1], -1.0]) : nil, 'closed' => false }
       out['length'] += tip[:down]
       return unless back
-      from = add(plan(e), d, -tall) + [low[2] + tall]
       # A post that was moved to stand on the step is not right at the end of the line. The rail goes to its middle.
       post = out['posts'].map { |v| v['p'] }.min_by { |v| len(sub(v, home)) }
       home = add(home, d, dot(sub(post, home), d)) if post && len(sub(post, home)) < 200
-      to = home + [from[2]]
-      long = len(sub(to, from))
-      out['drops'] << { 'rail' => index, 'p' => home, 'z0' => 0.0, 'z1' => long, 'd' => [-d[0], -d[1]], 'off' => -off, 'pts' => [from, to], 'way' => nil,
+      to = home + [low[2]]
+      long = len(sub(to, low))
+      out['drops'] << { 'rail' => index, 'p' => home, 'z0' => 0.0, 'z1' => long, 'd' => [-d[0], -d[1]], 'off' => off, 'pts' => [low, to], 'roll' => d,
                         'n0' => unit([-d[0], -d[1], -1.0]), 'n1' => nil, 'closed' => false }
       out['length'] += long
     end
@@ -1485,7 +1485,7 @@ module JNRRailing
         t = i.zero? && !cl ? b : a
         m = t if len(m) < 1e-6 || dot(unit(t), unit(m)).abs < 0.05
         m = unit(m)
-        h = t[0].abs + t[1].abs < 1e-6 && line['way'] ? line['way'] : unit([t[0], t[1]])
+        h = line['roll'] || (t[0].abs + t[1].abs < 1e-6 && line['way'] ? line['way'] : unit([t[0], t[1]]))
         s = [h[1], -h[0], 0.0]
         u = [s[1] * t[2] - s[2] * t[1], s[2] * t[0] - s[0] * t[2], s[0] * t[1] - s[1] * t[0]]
         outline.map do |x, y|

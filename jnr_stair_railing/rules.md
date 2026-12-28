@@ -2,9 +2,10 @@
 
 Every change is checked against this file before it is delivered.
 
-Version checked: 2.18.1, on 28 December 2026.
+Version checked: 2.18.2, on 28 December 2026.
 Checked by the script, the test suites and the live check (section 6), in separate test windows:
 
+- 2.18.2: a handrail that returns to its post fits at the lower bend, whatever its shape. Checked by the script, the test suites and live in SketchUp 2020 and 2027
 - 2.18.1: the help names every command, and the script checks that. Nothing else changed since 2.18.0
 - 2.18.0: a handrail can go straight on, turn down or return to the post, with handles to drag. The type also holds the top end and the height of a railing. Every change on one railing says so, goes back with one click, and can become a new type. Checked by the script, the test suites and live in SketchUp 2020 and 2027
 - 2.17.1: a railing line of the user's own on a winding stair goes along when the stair changes, and a corner of two steps can come first. Checked by the script, the test suites and live in SketchUp 2020 and 2027
