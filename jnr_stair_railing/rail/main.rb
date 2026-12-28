@@ -6,7 +6,7 @@ module JNRRailing
   %w[native library window common focus update types notes ifc pack].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
   Native = JNRStairRailing::Native unless const_defined?(:Native, false)
   PickTool = JNRStairRailing::PickTool unless const_defined?(:PickTool, false)
-  %w[kernel trace carry profile library store ends top_end ground reach builder line_link path_edit tools end_tool tip_tool panel].each { |f| require File.join(ROOT, "#{f}.rb") }
+  %w[kernel trace carry profile library store ends top_end ground reach builder line_link path_edit tools end_tool tip_tool panel parts from_parts].each { |f| require File.join(ROOT, "#{f}.rb") }
 
   class << self
     include JNRStairRailing::Common
@@ -151,6 +151,16 @@ module JNRRailing
         next Panel.say('This railing goes round in a closed line, so its handrail has no ends.') if Store.spec(g)['source']['closed']
         g.model.select_tool(TipTool.new(g))
       end
+    end
+
+    # A type from parts the user modelled.
+    def start_parts
+      Panel.leave(Sketchup.active_model) if Panel.inside(Sketchup.active_model)
+      made = FromParts.make(Sketchup.active_model)
+      Panel.refresh
+      made
+    rescue StandardError => e
+      report(e)
     end
 
     # Makes every stair and railing again as this version would. One undo step. Rails changed by hand,
@@ -433,6 +443,8 @@ module JNRRailing
         m.add_item('Add railing to both sides') { add_to_stair(model, list[0], %w[left right]) }
       elsif list.any? && list.all? { |x| x.is_a?(Sketchup::Edge) || x.is_a?(Sketchup::Face) }
         m.add_item('Put a railing on this') { start_draw }
+      elsif FromParts.like?(list)
+        m.add_item('Make a railing type from these parts') { start_parts }
       end
     rescue StandardError => x
       log(x)

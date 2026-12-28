@@ -72,6 +72,7 @@ module JNRRailing
         'show_profile' => (n = @show_profile; @show_profile = nil; n), 'inside' => (x = inside(model)) && (PathEdit.editing?(x) ? 'path' : 'hand'), 'focus' => x && PathEdit.editing?(x) ? JNRStairRailing::Focus.state(model) : nil, 'over' => x && PathEdit.over?(x), 'flat' => x && !x.get_attribute(DICT, PathEdit::FLAT).nil?, 'tool' => tool_state, 'toast' => take_toast,
         'selected' => g ? (g.name.empty? ? 'Railing' : g.name) : nil, 'on_stair' => src['kind'] == 'stair', 'skip' => (spec['skip'] || []).any? || !src['path'].nil?, 'changed' => !src['path'].nil?,
         'notes' => JNRStairRailing::Notes.state(g), 'any' => !g.nil? || list.any?, 'where' => g ? place(model, g, spec) : '', 'lift' => spec['lift'].to_f.round(3), 'aside' => spec['aside'].to_f.round(3), 'trimmed' => !g.nil? && Ends.any?(spec), 'over_a' => ((spec['over'] || {})['a'] || type['ext']).to_f, 'over_b' => ((spec['over'] || {})['b'] || type['ext_end']).to_f,
+        'lost' => Store.lost(model, type), 'post_w' => (d = Store.post_part(model, type)) ? (d.bounds.width.to_f / MM).round(1) : nil,
         'post_a' => end_post(spec, type, 'a'), 'post_b' => end_post(spec, type, 'b'), 'post_c' => end_post(spec, type, 'c'), 'ground' => spec['ground'] != false, 'picked' => !Ground.picked(spec).nil?, 'reached' => !Reach.picked(spec).nil?, 'unlike' => unlike(model, g),
         'on_ramp' => src['kind'] == 'stair' && g && (r = PathEdit.host_of(model, g, spec)) && (r['ramp'] || r['form'] == 'ramp') ? true : false, 'top_end' => src['kind'] == 'stair' && g && (h = PathEdit.host_of(model, g, spec)) ? TopEnd.state(h, spec, type) : nil, 'top_own' => !spec['onto'].nil?, 'tip_a' => tip_of(spec, type, 'a'), 'tip_b' => tip_of(spec, type, 'b'), 'own' => own?(spec), 'tips' => JNRRailing.tool.is_a?(TipTool), 'cut_ends' => (spec['ends'] || {}).keys, 'open' => !g.nil? && !src['closed'], 'op' => JNRRailing.tool.is_a?(EndTool) ? JNRRailing.tool.mode : nil, 'counts' => g ? JSON.parse(g.get_attribute(DICT, 'counts') || '{}') : {} }
     end
@@ -122,6 +123,7 @@ module JNRRailing
       when 'match' then match(model)
       when 'tips' then JNRRailing.start_tips
       when 'own_type' then own_type(model)
+      when 'from_parts' then JNRRailing.start_parts
       when 'like_type' then like_type(model, data)
       when 'shift' then shift(model, data['key'].to_s, data['value'])
       when 'ends' then start_ends(model, data.to_s)
@@ -218,14 +220,16 @@ module JNRRailing
 
     def type_post(type, q) q == 'c' ? Kernel.turns?(type) : type['post'][POSTS[q][0]] end
 
-    def end_post(spec, type, q) ((spec['posts'] || {}).fetch(q) { type_post(type, q) }) && !type['post']['shape'].empty? end
+    def end_post(spec, type, q) ((spec['posts'] || {}).fetch(q) { type_post(type, q) }) && posts?(type) end
+
+    def posts?(type) !(type['post']['shape'].empty? && type['post']['comp'].empty?) end
 
     # A post at the start (a), end (b) or corners and landings (c) of one railing, or none. What the type says means: follow it.
     def post_at(model, q, on)
       g = target(model)
       return unless g
       type = Store.type_of(model, g, Store.spec(g))
-      return say('This type has no posts. Choose a shape for them under Type, Posts.') if type['post']['shape'].empty?
+      return say('This type has no posts. Choose a shape for them under Type, Posts.') unless posts?(type)
       edit(model, g, "#{on ? 'Add' : 'Remove'} #{POSTS[q][1]}") do |s|
         o = (s['posts'] || {}).reject { |k, _| k == q }
         o[q] = on unless type_post(type, q) == on
@@ -436,6 +440,9 @@ module JNRRailing
       spot = path[0..-2].inject(t) { |o, k| o.is_a?(Array) || o.is_a?(Hash) ? o[k] : nil }
       return unless (spot.is_a?(Hash) && spot.key?(key)) || (spot.is_a?(Array) && key.is_a?(Integer) && spot[key])
       spot[key] = value
+      # A shape takes the place of a component.
+      t['post']['comp'] = '' if path == %w[post shape]
+      t['post']['mid_comp'] = '' if path == %w[post mid_shape]
     end
 
     def add_rail(t)
@@ -444,10 +451,17 @@ module JNRRailing
       t['rails'] << Kernel::RAIL.merge('shape' => last['shape'], 'h' => [(low / 2).round(-1), 100].max.to_f, 'mat' => last['mat'])
     end
 
+    def holds_ours?(d, deep = 0)
+      deep < 6 && d.entities.to_a.any? { |e| FromParts.box?(e) && (FromParts.ours?(e) || holds_ours?(e.definition, deep + 1)) }
+    end
+
     def pick_component(model, data)
       model.select_tool(PartTool.new do |d|
+        next say('That component holds a stair or railing, so it can not be a part of one. Click another.') if holds_ours?(d)
         change_type(model) do |t|
           if data['where'] == 'fill' then t['fill'] = t['fill'].merge('kind' => 'comp', 'comp' => d.name)
+          elsif data['where'] == 'post' then t['post'] = t['post'].merge('comp' => d.name)
+          elsif data['where'] == 'mid' then t['post'] = t['post'].merge('mid_comp' => d.name)
           elsif t['bal']['parts'][data['i'].to_i] then t['bal']['parts'][data['i'].to_i] = { 'comp' => d.name }
           end
         end
@@ -457,8 +471,15 @@ module JNRRailing
     # ---------- library and files ----------
 
     # The user's components are saved beside the type as .skp files.
-    def comp_names(t)
-      (t['bal']['parts'].map { |p| p['comp'] } + [t['fill']['comp']]).compact.reject(&:empty?).uniq
+    def comp_names(t) Store.comp_names(t) end
+
+    # Components that a type needs and that are gone from the model are taken from the user's library, if they are there.
+    def fetch(model, type)
+      Store.lost(model, type).each do |n|
+        next unless File.exist?(comp_file(n))
+        d = model.definitions.load(comp_file(n))
+        Store.know(d, n) if d
+      end
     end
 
     def comp_file(name) File.join(Library.dir, 'components', "#{name.gsub(/[^\p{L}\p{N} ._-]/, '_')}.skp") end
@@ -498,7 +519,7 @@ module JNRRailing
         Store.save_profiles(model, prs.merge(to => pr))
         swap(type, n, to) unless to == n
       end
-      comp_names(type).each { |n| model.definitions.load(comp_file(n)) if Store.component(model, n).nil? && File.exist?(comp_file(n)) }
+      fetch(model, type)
       same = types[wish] && types[wish].reject { |k, _| k == 'shapes' } == type.reject { |k, _| k == 'shapes' }
       name = same ? wish : free_name(types, wish)
       types[name] = type
@@ -508,7 +529,7 @@ module JNRRailing
     def swap(t, old, new)
       t['rails'].each { |r| r['shape'] = new if r['shape'] == old }
       t['bal']['parts'].each { |p| p['shape'] = new if p['shape'] == old }
-      t['post']['shape'] = new if t['post']['shape'] == old
+      %w[shape mid_shape].each { |k| t['post'][k] = new if t['post'][k] == old }
       t
     end
 

@@ -134,6 +134,14 @@ top. Pick it in the panel, or drag the ends in the model:
 What you change on one railing stays with that railing, and one click takes it back to its type. **Save as new
 type** makes a type of it for other railings.
 
+### Your own railing as a type
+
+Model one straight, level piece of railing, select it and choose **Make a railing type from these parts**. It becomes
+a type that follows any stair, ramp or line. Balusters can be a pattern of several shapes, the posts in between can be
+another kind than those at the ends and corners, and posts and balusters can be your own components.
+
+![Left: a piece of railing that somebody modelled. Right: the type made of it, on a stair](docs/images/own-railing-type.jpg)
+
 These four are there to start with. Duplicate one and change what you like:
 
 ![A railing from the front and the side with rail height, baluster spacing, space between posts, rise above the top rail and distance in from the edge marked](docs/images/railing-type.png)
@@ -169,7 +177,7 @@ End a railing on a wall and it follows that wall when it moves:
 
 ## Install
 
-1. Download `dist/jnr_stair_railing_2.18.2.rbz`.
+1. Download `dist/jnr_stair_railing_2.19.0.rbz`.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > JNR Stair and Railing**.
 

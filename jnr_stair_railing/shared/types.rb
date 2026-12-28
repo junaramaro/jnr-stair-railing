@@ -120,6 +120,8 @@ module JNRStairRailing
 
     def may_redraw?(_list) true end
 
+    def name_next!() @name_next = true end
+
     # Asked for once after a new type was made, so that its name can be typed right away.
     def take_name_next
       x = @name_next

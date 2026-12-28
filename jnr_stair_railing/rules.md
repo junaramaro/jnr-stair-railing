@@ -2,9 +2,10 @@
 
 Every change is checked against this file before it is delivered.
 
-Version checked: 2.18.2, on 28 December 2026.
+Version checked: 2.19.0, on 28 December 2026.
 Checked by the script, the test suites and the live check (section 6), in separate test windows:
 
+- 2.19.0: 8000 random mixes of settings on stairs, winders and lines are whole solids. Square corner cuts stay a mitre where a rail is too short for them. A railing type from parts the user modelled, posts that are the user's own component, and another kind of post in between. Checked by the script, the test suites and live in SketchUp 2020 and 2027
 - 2.18.2: a handrail that returns to its post fits at the lower bend, whatever its shape. Checked by the script, the test suites and live in SketchUp 2020 and 2027
 - 2.18.1: the help names every command, and the script checks that. Nothing else changed since 2.18.0
 - 2.18.0: a handrail can go straight on, turn down or return to the post, with handles to drag. The type also holds the top end and the height of a railing. Every change on one railing says so, goes back with one click, and can become a new type. Checked by the script, the test suites and live in SketchUp 2020 and 2027
@@ -148,6 +149,9 @@ Think each command through for all of these people, every time.
 | D23 | A winding stair is outlines worked out from a few numbers (`stair/wind.rb`), so it is built, checked and followed like a stair from faces. The numbers are kept in `wind`. Changing its faces by hand drops them. |
 | D41 | A surface that twists is made of narrow strips, level from side to side, that turn with the steps (`Shape.ruled`). Its lines are soft, and it is never cut into triangles at random. | Tests, Live |
 | D42 | Where steps turn, a railing goes straight from corner to corner and is never lower than the steps ask for. On a tight inside it rises at the corner post (`Shape.even`). | Tests, Live |
+| D43 | A railing type can be made from selected parts (`rail/parts.rb` works out what they are, `rail/from_parts.rb` reads and saves). The parts are never changed. It says what was found, what was left out and what was assumed, and refuses in plain words what is no straight, level piece. A plain bar becomes a profile, and one that exists already is used again. Anything else becomes a component. A type that was built and read back is the same type. `parts_test.rb` | Tests, Live |
+| D44 | A post can be a component of the user's own (`post.comp`). It is stretched in height only, counts as a box for all sums, and goes into the rail without coming out of the other side. The posts in between can be another kind (`mid_shape`, `mid_comp`, `mid_up`), with a size and height of their own. Empty means all alike, as in a type from before. `parts_test.rb` | Tests, Live |
+| D45 | A component in a type is found by its name, or by the name it had before the user renamed it (`known_as`). One that was deleted is fetched from the user's library, or the panel says that it is gone and plain posts take its place. A component that holds a stair or railing is refused. `parts_test.rb` | Tests, Live |
 | D45 | The type holds how a railing looks, one railing holds where it stands. What one railing has of its own is only kept when it differs from the type, says "Only this railing", and has a link back (`Panel::OWN`). `as_built` turns it into a type | Tests, Live |
 | D46 | The two bends at the end of a handrail are whole pieces of their own, cut on the mitre. Without a post there it only turns down (`Kernel.tips`) | Tests, Live |
 | D44 | A line of the user's own on a winding stair is kept by how far it is along the edge, from corner to corner, and follows any change (`rail/carry.rb`). One that is only the edge is dropped, and the railing is an ordinary one again | Tests, Live |

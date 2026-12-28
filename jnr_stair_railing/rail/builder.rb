@@ -30,13 +30,17 @@ module JNRRailing
     end
 
     def lay(model, group, spec, type)
+      type = Store.drawn(model, type)
       segs, closed, sign, stair, host = path(model, group, spec, type)
       segs = Trace.drape(host, segs, (type['offset'] + spec['aside'].to_f) * sign) if spec['source']['path']
       sizes = Store.sizes(model, type)
       more = Ends.more(spec)
       more['firm'] = Kernel.uneven(host, type['offset'] + spec['aside'].to_f) if host
       out = Kernel.layout(segs, closed, sign, type, sizes, spec['skip'] || [], more)
-      [Reach.fit(spec, type, Ground.fit(model, group, spec, type, out, sizes, host), sizes), stair, host, sign]
+      out = Ground.fit(model, group, spec, type, out, sizes, host)
+      Kernel.whole_posts(out, type, sizes) if type['post']['shape'] == Store::POST
+      Kernel.whole_posts(out, type, sizes, true) if type['post']['mid_shape'] == Store::MID
+      [Reach.fit(spec, type, out, sizes), stair, host, sign]
     end
 
     # Rebuilds many railings. Copies that share one definition, on identical stairs,
@@ -91,11 +95,13 @@ module JNRRailing
     # shared: [[group, spec], ...] for every copy to update along with it.
     def build(group, spec, type, shared = nil)
       model = group.model
+      Panel.fetch(model, type)
       group.make_unique unless shared
       shared ||= [[group, spec]]
       layout, _stair, _host, sign = lay(model, group, spec, type)
       hosts = shared.map { |g, x| path(model, g, x)[3, 2] }
       shared.each_with_index { |(g, _), i| g.transformation = upright(hosts[i][0] ? hosts[i][0].transformation : g.transformation) }
+      Store.comp_names(type).each { |n| (d = Store.component(model, n)) && Store.know(d, n) }
       ents = group.entities
       olds = ents.grep(Sketchup::ComponentInstance)
       pool = ents.grep(Sketchup::Group).each_with_object({}) { |g, h| h[g.name] ||= g }
@@ -134,8 +140,15 @@ module JNRRailing
       end
       gone = pool.values - kept
       ents.erase_entities(gone) unless gone.empty?
-      post = Store.shape(model, type, type['post']['shape'])
-      bars(ents, own, layout['posts'], post, material(model, type['post']['mat']), named('Post', type['post']['shape'])) if post
+      layout['posts'].partition { |v| !v['mid'] }.each do |some|
+        next if some.empty?
+        mid = some[0]['mid']
+        mat = material(model, type['post']['mat'])
+        name = type['post'][mid ? 'mid_shape' : 'shape']
+        if (d = Store.post_part(model, type, mid)) then comps(ents, some, d, mat, type['post']['mat'])
+        elsif (post = Store.shape(model, type, name)) then bars(ents, own, some, post, mat, named('Post', name))
+        end
+      end
       type['bal']['parts'].each_with_index do |pa, i|
         list = layout['bars'].select { |b| b['part'] == i }
         next if list.empty?
@@ -146,7 +159,7 @@ module JNRRailing
       end
       panels(model, ents, own, layout['panels'], type)
       counts = JSON.generate('length' => layout['length'].round, 'posts' => layout['posts'].length, 'bars' => layout['bars'].length, 'panels' => layout['panels'].length, 'gap' => layout['gap'].round,
-                             'tight' => layout['tight'], 'push' => push(layout, hosts[0][1], spec, type, Store.sizes(model, type)))
+                             'tight' => layout['tight'], 'push' => push(layout, hosts[0][1], spec, Store.drawn(model, type), Store.sizes(model, type)))
       shared.each_with_index do |(g, x), i|
         stair, host = hosts[i]
         x = x.merge('source' => x['source'].merge('self' => g.persistent_id.to_s)) if x['source']['line']
@@ -396,7 +409,7 @@ module JNRRailing
         pts.each_cons(2) { |a, b| rows << ["Rail, #{type['rails'][l['rail']]['shape']}", Kernel.len(Kernel.sub(b, a)).round, nil] }
       end
       layout['drops'].each { |d| rows << ["Rail joint, #{type['rails'][d['rail']]['shape']}", (d['z1'] - d['z0']).round, nil] }
-      layout['posts'].each { |p| rows << [named('Post', type['post']['shape']) + cut_text(p), (p['z1'] - p['z0']).round, nil] } unless type['post']['shape'].empty?
+      layout['posts'].each { |p| m = p['mid'] ? 'mid_' : ''; rows << [(Store.post_part(model, type, p['mid']) ? type['post']["#{m}comp"] : named('Post', type['post']["#{m}shape"])) + cut_text(p), (p['z1'] - p['z0']).round, nil] }
       layout['bars'].each { |b| pa = type['bal']['parts'][b['part']]; rows << [(pa['comp'] || named('Baluster', pa['shape'])) + cut_text(b), (b['z1'] - b['z0']).round, nil] }
       layout['panels'].each { |p| v = Kernel.sub(p['b'], p['a']); rows << [v[2].abs < 0.5 ? 'Panel' : "Panel, sloped #{(Math.atan2(v[2].abs, Math.hypot(v[0], v[1])) * 180 / Math::PI).round(1)} degrees", Math.hypot(v[0], v[1]).round, p['h'].round] }
       rows.group_by { |r| r }.map { |r, l| r + [l.length] }.sort_by { |r| [r[0], -r[1]] }

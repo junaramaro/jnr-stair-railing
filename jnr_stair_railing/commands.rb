@@ -92,6 +92,7 @@ module JNRStairRailing
       menu.add_item(command('Combine two stairs', 'combine', 'Make one stair of two. The lower one goes first.', s) { s.start_combine })
       menu.add_item(command('Continue an unfinished stair', 'continue', 'Goes on drawing where a stair or ramp stopped.', s) { s.start_continue })
       menu.add_item(command('Match railing type', 'pick', 'Copy one railing type onto other railings.', r) { model.select_tool(r::MatchTool.new) })
+      menu.add_item(command('Railing type from selected parts', 'rail', 'Reads the rails, posts, balusters and panels you modelled, and makes a railing type of them.', r) { r.start_parts })
       menu.add_item(command('Rebuild stairs and railings', 'rail', 'Makes them all again with this version, for the cleaner lines and joints of newer versions.', r) { r.rebuild_all })
       menu.add_item(command('Drag the ends of a handrail', 'pick', 'Makes the handrail go on past its first and last post, or not.', r) { r.start_tips })
       { 'trim' => 'Trim or extend rails', 'split' => 'Split rails', 'join' => 'Join rails', 'stand' => 'Stand on a face', 'reach' => 'Balusters up to a face' }.each { |k, v| menu.add_item(v) { r::Panel.start_ends(model, k) } }

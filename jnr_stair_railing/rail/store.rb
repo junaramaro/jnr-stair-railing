@@ -32,7 +32,7 @@ module JNRRailing
     end
 
     def shape_names(t)
-      (t['rails'].map { |r| r['shape'] } + t['bal']['parts'].map { |p| p['shape'] } + [t['post']['shape']]).compact.reject(&:empty?).uniq
+      (t['rails'].map { |r| r['shape'] } + t['bal']['parts'].map { |p| p['shape'] } + [t['post']['shape'], t['post']['mid_shape']]).compact.reject(&:empty?).uniq
     end
 
     # Profiles made in the model with either plugin, plus the built-in ones.
@@ -97,8 +97,36 @@ module JNRRailing
       near.find { |s| s == e } || (stair?(e) ? e : near.first)
     end
 
+    # By its name, or by the name it had when a type first used it, as the user may rename a component.
     def component(model, name)
-      name.to_s.empty? ? nil : model.definitions[name]
+      return nil if name.to_s.empty?
+      model.definitions[name] || model.definitions.find { |d| known_as(d).include?(name) }
+    end
+
+    def known_as(d) d.get_attribute(DICT, 'known_as').to_s.split("\n") end
+
+    def know(d, name) known_as(d).include?(name) || d.set_attribute(DICT, 'known_as', (known_as(d) + [name]).join("\n")) end
+
+    # The components of the user's own in a type.
+    def comp_names(t)
+      (t['bal']['parts'].map { |p| p['comp'] } + [t['fill']['kind'] == 'comp' ? t['fill']['comp'] : nil, t['post']['comp'], t['post']['mid_comp']]).compact.reject(&:empty?).uniq
+    end
+
+    # Those that are no longer in the model, as after Purge unused.
+    def lost(model, type) comp_names(type).reject { |n| component(model, n) } end
+
+    # The component of the user's own that the posts are, when it is in the model.
+    def post_part(model, type, mid = false) component(model, type['post'][mid ? 'mid_comp' : 'comp']) end
+
+    # The type as it is built: posts that are a component are a box of that size for everything that is worked out.
+    POST = '(post component)'.freeze unless const_defined?(:POST, false)
+    MID = '(post in between component)'.freeze unless const_defined?(:MID, false)
+
+    def drawn(model, type)
+      own = {}
+      own['shape'] = POST if post_part(model, type)
+      own['mid_shape'] = MID if post_part(model, type, true)
+      own.empty? ? type : type.merge('post' => type['post'].merge(own))
     end
 
     # Width and height of every part, for spacing and rail heights.
@@ -107,6 +135,11 @@ module JNRRailing
       (type['bal']['parts'].map { |p| p['comp'] } + [type['fill']['comp']]).compact.each do |n|
         d = component(model, n)
         h[n] = [d.bounds.width.to_f / MM, d.bounds.height.to_f / MM] if d
+      end
+      { POST => false, MID => true }.each do |n, mid|
+        next unless (d = post_part(model, type, mid))
+        w, l = d.bounds.height.to_f / MM, d.bounds.width.to_f / MM
+        h[n] = [w, l, [[-w / 2, -l], [w / 2, -l], [w / 2, 0.0], [-w / 2, 0.0]]]
       end
       h
     end

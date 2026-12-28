@@ -227,6 +227,7 @@ module JNRRailing
       if key != @key
         @key = key
         sizes = Store.sizes(view.model, type)
+        type = Store.drawn(view.model, type)
         @preview = (@mode == 'both' ? %w[left right] : [@side]).flat_map do |s|
           segs = Kernel.stair_path(host, s)
           segs.empty? ? [] : lines_of(Kernel.layout(segs, false, s == 'left' ? -1 : 1, type, sizes, [], more), tr)
@@ -374,7 +375,7 @@ module JNRRailing
 
     # Where the rails will be, with the offsets, so nothing jumps when it is finished.
     def rails_at(model, line)
-      type = JNRRailing.draft_type(model)
+      type = Store.drawn(model, JNRRailing.draft_type(model))
       key = [line.map(&:to_a), @flip, type, more = JNRRailing.draft_more(model)]
       return @rails if key == @rails_key
       @rails_key = key
