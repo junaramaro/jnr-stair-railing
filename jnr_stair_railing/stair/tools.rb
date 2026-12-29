@@ -72,15 +72,22 @@ module JNRStair
       model = Sketchup.active_model
       if @group
         s = Store.spec(@group)
-        [s, Store.type_of(model, @group, s)]
+        rest(s, Store.type_of(model, @group, s), nil)
       else
         d = JNRStair.draft(model)
         type = Store.types(model)[d['type']]
         h = d['top'] - d['base']
         own = JNRStair.own_steps(d, type)
-        [{ 'type' => d['type'], 'height' => h, 'align' => d['align'], 'width' => d['width'],
-          'going' => d['going'] > 0 ? d['going'] : Kernel.calc_going(type, h, own && h / own['n']), 'last' => d['last'], 'first' => d['first'] }.merge(d['cut'] ? { 'cut' => true } : {}).merge(own ? { 'steps' => own } : {}), type]
+        rest({ 'type' => d['type'], 'height' => h, 'align' => d['align'], 'width' => d['width'],
+          'going' => d['going'] > 0 ? d['going'] : Kernel.calc_going(type, h, own && h / own['n']), 'last' => d['last'], 'first' => d['first'] }.merge(d['cut'] ? { 'cut' => true } : {}).merge(own ? { 'steps' => own } : {}), type, d['flight'])
       end
+    end
+
+    # The rise between landings of this one. With Automatic landing on No there is none the plugin makes by itself.
+    def rest(s, type, own)
+      own = 0.0 if the_bar && JNRStair.draft(Sketchup.active_model)['free'] && type['flight'] > 0
+      s = s.merge('flight' => own) unless own.nil?
+      [s, Kernel.rested(type, s)]
     end
 
     def spec(extra = [])
@@ -94,6 +101,8 @@ module JNRStair
       @ip.pick(view, x, y)
       @xy = [x, y]
       @cursor = cursor(view, x, y)
+      @snap = nil
+      line_up(view) if starting? && @cursor
       update
       view.tooltip = @topping ? "Top at #{@ip.position.z.to_l}" : @ip.tooltip if @ip.valid?
       view.invalidate
@@ -103,12 +112,51 @@ module JNRStair
     def cursor(view, x, y)
       return @ip.position if @origin.nil? || @topping
       z = level
-      if @ip.valid? && (@ip.vertex || @ip.edge)
+      if @ip.valid? && (@ip.vertex || @ip.edge) && !beside_level?(z)
         p = @ip.position
         return Geom::Point3d.new(p.x, p.y, z)
       end
       hit = Geom.intersect_line_plane(view.pickray(x, y), [Geom::Point3d.new(0, 0, z), Z_AXIS])
       hit && (hit - view.camera.eye).dot(view.camera.direction) > 0 ? hit : nil
+    end
+
+    # The many edges of the steps and undersides of other stairs, above or below the point that is drawn, would
+    # make the pointer jump. Only those at the height of this landing count.
+    def beside_level?(z)
+      return false if (@ip.position.z - z).abs * 25.4 < 1
+      path = @ip.respond_to?(:instance_path) && @ip.instance_path
+      path ? path.to_a.any? { |e| Store.stair?(e) || JNRRailing::Store.railing?(e) } : false
+    end
+
+    # The next click says where a run starts.
+    def starting?() @free && @offset.nil? && @runs.any? && !@topping end
+
+    # Places in line with the run before, seen from its end: how far on, and how far to the side.
+    def lines_up(q, w, gap)
+      wa = q['w']
+      [[[0.0, 'beside its end'], [w / 2, 'square with its end']],
+       [[0.0, 'straight on'], [wa / 2, 'at its side'], [-wa / 2, 'at its side'], [wa + gap, 'next to it'], [-wa - gap, 'next to it']]]
+    end
+
+    # Takes the start of a run to such a place when it is near one on the screen.
+    def line_up(view)
+      s, type = settings
+      lay = Kernel.layout(s.merge('runs' => @runs), type)
+      q = lay['runs'].last
+      p = @cursor.transform(@tr.inverse)
+      v = Kernel.sub([p.x / MM, p.y / MM], q['e'])
+      at = [Kernel.dot(v, q['d']), Kernel.dot(v, Kernel.left(q['d']))]
+      near = view.pixels_to_model(14, @cursor).to_f / MM
+      hit = lines_up(q, lay['width'], type['gap']).each_with_index.map do |list, i|
+        best = list.min_by { |x, _| (x - at[i]).abs }
+        (best[0] - at[i]).abs <= near ? best : nil
+      end
+      now = at.each_with_index.map { |x, i| hit[i] ? hit[i][0] : x }
+      place = lambda { |a, b| c = Kernel.add(Kernel.add(q['e'], q['d'], a), Kernel.left(q['d']), b); Builder.pt(c[0], c[1], q['z1']).transform(@tr) }
+      @cursor = place[*now]
+      far = 3 * q['w']
+      guides = [hit[0] && [place[now[0], now[1] - far], place[now[0], now[1] + far]], hit[1] && [place[now[0] - far, now[1]], place[now[0] + far, now[1]]]].compact
+      @snap = { at: now, names: hit.compact.map(&:last), lines: guides, end: [place[0.0, -q['w'] / 2], place[0.0, q['w'] / 2]] }
     end
 
     def level
@@ -518,7 +566,7 @@ module JNRStair
         start = d['from_click'] ? "Click where the #{word} starts." : "Click where the #{word} starts. Its bottom is set at #{(d['base'] * MM).to_l}."
         # With a set top, the steps are only known once the start is clicked.
         d['fixed'] && d['from_click'] ? "#{start} It ends at the height #{(d['top'] * MM).to_l}." : "#{start} It goes up #{(s['height'] * MM).to_l}#{steps}."
-      elsif @free && @offset.nil? then 'Click where the next run starts. Ctrl goes back to automatic landings.'
+      elsif @free && @offset.nil? then 'Click where the middle of the next run starts. Near the last run it snaps in line.'
       elsif @runs.empty? then "Click where the first run ends. #{amount(n)} to place.#{" #{@group.name} stays as it is until then." if @group}"
       else "Click where the next run ends. #{amount(n)} left. Double-click #{ramp? ? 'finishes it' : 'uses them all'}."
       end
@@ -537,7 +585,7 @@ module JNRStair
       if @origin.nil? then @group ? nil : @topping ? 'Ctrl = back   or type a height   Esc = stop' : "Type a height + Enter   Ctrl = click the upper floor instead   Tab = the line you draw is its #{{ 'center' => 'middle', 'left' => 'left edge', 'right' => 'right edge' }[settings[0]['align']]}   Right-click = choose a type   #{'Backspace = take back the last run   ' if back_to?}Esc = stop"
       elsif @topping then 'Ctrl = back   or type a height'
       elsif @runs.empty? then "#{'Ctrl = click the upper floor   ' unless @group}Arrows = lock   Shift = hold   type #{ramp? ? 'a length' : '9r = nine risers'}   Esc = #{@group ? 'stop' : 'back'}"
-      else 'Enter = finish   Backspace = step back   Arrows = lock   Shift = hold   Ctrl = place start freely'
+      else "Enter = finish   Backspace = step back   #{starting? ? 'Ctrl = automatic landing' : 'Arrows = lock   Shift = hold   Ctrl = place start freely'}"
       end
     end
 
@@ -551,7 +599,7 @@ module JNRStair
              { id: 'no', kind: :no, tip: 'Stop, without what is not finished', set: -> { model.select_tool(nil) } }]
       auto = d['free'] ? 'no' : 'yes'
       landing = { id: 'free', label: 'Automatic landing', now: auto, value: auto.capitalize, options: [%w[yes Yes], %w[no No]], kind: :next,
-                  tip: 'Yes: a landing joins the runs. No: you click where each run starts', set: ->(v) { d['free'] = v == 'no'; @free = d['free'] && @runs.any?; @offset = nil } }
+                  tip: 'Yes: a landing joins the runs. No: none is made by itself, and you click where each run starts', set: ->(v) { d['free'] = v == 'no'; @free = d['free'] && @runs.any?; @offset = nil } }
       return lay + [landing] if @group
       lay << JNRStair.type_item(model, d, types)
       if @runs.empty?
@@ -562,7 +610,8 @@ module JNRStair
       w = Kernel.layout(s.merge('runs' => []), type)['width']
       lay << { id: 'width', kind: :length, label: 'Width', value: "#{w.round(1)} mm", tip: 'Width of the runs. Type 0 for the width of the type', set: ->(v) { a, b = Kernel::LIMITS['width']; d['width'] = v < 1 ? 0.0 : [[v, a].max, b].min.to_f } }
       lay << JNRStair.height_item(d, type)
-      lay + [landing]
+      # Only where there is such a rule, and not when all landings are left to the person who draws.
+      type['flight'] > 0 || (Kernel.ramp?(type) && !d['free']) ? lay + [landing, JNRStair.rest_item(d, Store.types(model)[d['type']])] : lay + [landing]
     end
 
     # Right-click menu while drawing.
@@ -571,7 +620,7 @@ module JNRStair
         model = Sketchup.active_model
         d = JNRStair.draft(model)
         types = Store.types(model)
-        Native.type_menu(menu, types.keys.select { |k| types[k]['form'] == types[d['type']]['form'] }, d['type']) { |n| d['type'] = n; d['width'] = d['going'] = 0.0; Panel.refresh; refresh }
+        Native.type_menu(menu, types.keys.select { |k| types[k]['form'] == types[d['type']]['form'] }, d['type']) { |n| d['type'] = n; d['width'] = d['going'] = 0.0; d['flight'] = nil; Panel.refresh; refresh }
         menu.add_item('End at a height I click') { @topping = true; refresh }
         menu.add_item('Sizes and heights') { Panel.show }
         menu.add_item('Help') { Native.help('draw') }
@@ -600,8 +649,12 @@ module JNRStair
 
     def finish_all
       s, type = settings
+      drawn = @runs.length
       @runs = Kernel.fill(@runs, type, s['height'], s['steps'])
+      more = @runs.length - drawn
       commit(Sketchup.active_model.active_view)
+      return unless more > 0 && drawn > 0
+      Panel.say("#{more == 1 ? 'A landing was' : "#{more} landings were"} added, as there is one after every #{type['flight'].round} mm up. To go on without, change Landing after a rise of in the panel to 0.")
     end
 
     def ramp?
@@ -667,6 +720,7 @@ module JNRStair
         e = Builder.pt(q['s'][0], q['s'][1], q['z0']).transform(@tr)
         view.draw(GL_LINES, [e.offset(w, -5000 * MM), e.offset(w, 9000 * MM)])
       end
+      draw_start(view) if @snap && @xy && starting?
       hud(view) if @ghost && @lay && @xy
     end
 
@@ -682,15 +736,50 @@ module JNRStair
       labels.each { |p, t| view.draw_text(view.screen_coords(p), t, size: 9, bold: true) }
     end
 
+    # Where the next run would start: lines when it is in line with the last run, and how far away it is.
+    def draw_start(view)
+      strip(view, *@snap[:end], 4)
+      view.draw_points([@cursor], 10, 2, Sketchup::Color.new(*PINK))
+      # Dashes, each a piece of the guide.
+      @snap[:lines].each do |a, b|
+        way = b - a
+        20.times { |i| strip(view, a.offset(way, way.length * i / 20.0), a.offset(way, way.length * (i + 0.6) / 20.0), 2) }
+      end
+      on, side = @snap[:at]
+      far = "#{(on * MM).to_l} on, #{(side.abs * MM).to_l} to the #{side >= 0 ? 'left' : 'right'}"
+      tag(view, [@snap[:names].any? ? @snap[:names].join(', ').capitalize : 'Start of the next run', far])
+    end
+
+    # A line on the screen as a thin filled shape, which every version shows.
+    def strip(view, a, b, wide)
+      a, b = view.screen_coords(a), view.screen_coords(b)
+      l = Math.hypot(b.x - a.x, b.y - a.y)
+      return if l < 0.5 || l > 20_000
+      u, v = (b.y - a.y) / l * wide / 2, (a.x - b.x) / l * wide / 2
+      view.drawing_color = Sketchup::Color.new(*PINK)
+      view.draw2d(GL_QUADS, [[a.x + u, a.y + v], [b.x + u, b.y + v], [b.x - u, b.y - v], [a.x - u, a.y - v]].map { |x, y| Geom::Point3d.new(x, y, 0) })
+    end
+
+    def tag(view, rows)
+      x, y = @xy[0] + 22, @xy[1] + 18
+      w = rows.map { |t| view.text_bounds(ORIGIN, t, size: 10, bold: true).width }.max + 14
+      view.drawing_color = Sketchup::Color.new(*PINK)
+      view.draw2d(GL_QUADS, [[x - 6, y - 4], [x - 6 + w, y - 4], [x - 6 + w, y + rows.length * 18], [x - 6, y + rows.length * 18]].map { |a| Geom::Point3d.new(a[0], a[1], 0) })
+      view.draw_text(Geom::Point3d.new(x, y, 0), rows.join("\n"), size: 10, bold: true, color: 'white')
+    end
+
     def hud(view)
       q = @lay['runs'].last
       left_over = @lay['count'] - @lay['placed']
       z = (@origin.z + q['z1'] * MM).to_l
       text = ramp? ? "#{(q['len'] * MM).to_l} long, #{(left_over * @lay['going'] * MM).to_l} to go\ntop of run #{z}" : "#{q['n']} riser#{'s' if q['n'] != 1}, #{left_over} to go\ntop of run #{z}"
+      _, type = settings
+      due = left_over > 0 && type['flight'] > 0 && q['n'] >= Kernel.longest(type, @lay['riser'], @lay['count'])
+      text += "\na landing is due here" if due
       x = @xy[0] + 22
       y = @xy[1] + 18
       view.drawing_color = Sketchup::Color.new(*PINK)
-      view.draw2d(GL_QUADS, [[x - 6, y - 4], [x + 180, y - 4], [x + 180, y + 36], [x - 6, y + 36]].map { |a| Geom::Point3d.new(a[0], a[1], 0) })
+      view.draw2d(GL_QUADS, [[x - 6, y - 4], [x + 180, y - 4], [x + 180, y + (due ? 54 : 36)], [x - 6, y + (due ? 54 : 36)]].map { |a| Geom::Point3d.new(a[0], a[1], 0) })
       view.draw_text(Geom::Point3d.new(x, y, 0), text, size: 10, bold: true, color: 'white')
     end
   end

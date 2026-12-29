@@ -41,7 +41,7 @@ module JNRStairRailing
         out << [ok, 'Comfort', "Two risers and one step together are #{f(k)} mm. Comfortable is #{f(type['calc_min'])} to #{f(type['calc_max'])} mm.",
                 ok ? nil : deep ? 'Use one more riser, or a smaller run depth, in the panel.' : 'Use one riser less, or a larger run depth, in the panel.']
       end
-      high = type['flight'].to_f
+      high = S::Kernel.rested(type, spec)['flight'].to_f
       if high > 0 && (q = lay['runs'].max_by { |r| r['z1'] - r['z0'] }) && q['z1'] - q['z0'] > high + 0.5
         out << [false, 'Landings', "One run rises #{f(q['z1'] - q['z0'])} mm without a landing. This type wants one every #{f(high)} mm.", 'Right-click it and choose Add a landing.']
       end

@@ -9,6 +9,7 @@ module JNRRailing
     def more(spec)
       h = %w[ends cuts joins].map { |k| [k, spec[k]] }.reject { |_, v| v.nil? || v.empty? }.to_h
       %w[lift aside].each { |k| h[k] = spec[k].to_f unless spec[k].to_f.zero? }
+      h['posts_move'] = true if spec['posts_move']
       h['posts'] = spec['posts'] if spec['posts'].is_a?(Hash) && spec['posts'].any?
       h['tip'] = spec['tip'] if spec['tip'].is_a?(Hash) && spec['tip'].any?
       h['over'] = spec['over'] if spec['over'].is_a?(Hash) && spec['over'].any?

@@ -44,6 +44,7 @@ module JNRStair
 
     # The most steps run i can have.
     def room(spec, type, i)
+      type = Kernel.rested(type, spec)
       runs = spec['runs']
       total, r, = Kernel.steps(spec, type)
       left = total - runs.map { |x| x['n'] }.inject(0, :+)

@@ -123,6 +123,7 @@ module JNRRailing
     alias look_reach look_stand
 
     def look_split(h, at, _list, c)
+      return nil unless c[:seg] # not in a part that a trim added
       s = c[:s]
       u = Kernel.dot(Kernel.sub(at, s[:o]), s[:d])
       long = s[:ub] - s[:ua]
@@ -135,7 +136,7 @@ module JNRRailing
     def look_join(h, at, list, _c)
       spec = h[:plan][:spec]
       joints = Kernel.spots(list, spec['cuts']).each_with_index.map { |p, i| [p, [:cut, i]] }
-      firsts = list.group_by { |c| c[:seg] }.map { |i, l| [l[0][:p], [:corner, i]] }
+      firsts = list.select { |c| c[:seg] }.group_by { |c| c[:seg] }.map { |i, l| [l[0][:p], [:corner, i]] }
       firsts.shift unless h[:plan][:closed]
       # A cut on a corner is taken off together with the corner.
       best = (joints + firsts).min_by { |p, _| Kernel.len(Kernel.sub(p, at)) }
@@ -249,7 +250,7 @@ module JNRRailing
       point = @hit[:joint][0]
       list = @hit[:plan][:lay]['list']
       cuts = (s['cuts'] || []).reject { |c| (p = Kernel.spots(list, [c])[0]) && Kernel.len(Kernel.sub(p, point)) < 1 }
-      corner = list.group_by { |c| c[:seg] }.find { |_, l| Kernel.len(Kernel.sub(l[0][:p], point)) < 1 }
+      corner = list.select { |c| c[:seg] }.group_by { |c| c[:seg] }.find { |_, l| Kernel.len(Kernel.sub(l[0][:p], point)) < 1 }
       joins = ((s['joins'] || []) + [corner && corner[0]]).compact.uniq
       g = @hit[:group]
       n = @hit[:plan][:lay]['rails'].length

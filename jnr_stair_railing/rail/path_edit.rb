@@ -237,8 +237,8 @@ module JNRRailing
             raise why if why
             type = Store.type_of(model, g, spec)
             new, moved = loosen(spec, renew(model, g, spec, list, z), model, g)
-            before = Builder.lay(model, g, spec, type)[0]['list'].map { |c| c[:seg] }.max
-            after = Builder.lay(model, g, new, type)[0]['list'].map { |c| c[:seg] }.max # raises before anything is touched
+            before = Builder.lay(model, g, spec, type)[0]['list'].map { |c| c[:seg] }.compact.max
+            after = Builder.lay(model, g, new, type)[0]['list'].map { |c| c[:seg] }.compact.max # raises before anything is touched
             lost = before != after && ((spec['cuts'] || []) + (spec['joins'] || [])).any?
             new = new.merge('cuts' => [], 'joins' => []) if lost
             free = spec['source']['line']

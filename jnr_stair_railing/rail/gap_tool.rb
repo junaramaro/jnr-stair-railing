@@ -73,7 +73,7 @@ module JNRRailing
       # Whatever is wrong is found before anything is touched.
       room(model, type, way, from, to) if gate
       new, moved = PathEdit.loosen(spec, PathEdit.renew(model, g, spec, rest.map { |p| { pts: p, closed: false } }), model, g)
-      before, after = [spec, new].map { |s| Builder.lay(model, g, s, type)[0]['list'].map { |c| c[:seg] }.max }
+      before, after = [spec, new].map { |s| Builder.lay(model, g, s, type)[0]['list'].map { |c| c[:seg] }.compact.max }
       lost = before != after && ((spec['cuts'] || []) + (spec['joins'] || [])).any?
       new = new.merge('cuts' => [], 'joins' => []) if lost
       done = Builder.operation(model, gate ? 'Gate in railing' : 'Opening in railing') do

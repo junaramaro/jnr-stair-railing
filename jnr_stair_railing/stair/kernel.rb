@@ -209,6 +209,10 @@ module JNRStair
         st = add(add(e, d, f.to_f), l, s.to_f)
         d2 = rot(d, turn)
         l2 = left(d2)
+        if (poly = squared(e, d, st, d2, depth, turn, wa, wb))
+          reach = poly.map { |p| sub(p, e) }.select { |p| dot(p, l).abs < wa / 2 + 1 }.map { |p| dot(p, d) }.max || depth
+          return [st, d2, poly, [[reach, 0.0].max, depth].min]
+        end
         pts = [1, -1].flat_map do |k|
           a = add(e, l, k * wa / 2)
           b = add(st, l2, k * wb / 2)
@@ -253,6 +257,32 @@ module JNRStair
               end
       poly = tidy([piv, p1, q1] + outer + [q2, p2])
       [st, d2, poly, wa == wb ? [w * half + 2 * ex, depth].min : ahead(poly, e, d, wa)]
+    end
+
+    # The landing between two runs that stand apart, with the sides of both carried on until they meet, so it has
+    # no slanted corners. Nil when they stand too close for that, or at an unusual angle.
+    def squared(e, d, st, d2, depth, turn, wa, wb)
+      f, s = dot(sub(st, e), d), dot(sub(st, e), left(d))
+      if turn.abs >= 179.9 then return s.abs >= (wa + wb) / 2 - 0.5 ? turned(between(e, d, st, d2, wa, depth, turn, wb)) : nil
+      elsif turn.abs < 0.1
+        return nil if f < depth - 0.5
+        lo, hi = [-wa / 2, s - wb / 2].min, [wa / 2, s + wb / 2].max
+        return tidy([[0.0, lo], [f, lo], [f, hi], [0.0, hi]].map { |x, y| add(add(e, d, x), left(d), y) })
+      end
+      return nil if turn.abs < 30 || turn.abs > 120
+      sg = turn >= 0 ? 1 : -1
+      l, l2 = left(d), left(d2)
+      a, b = add(e, l, sg * wa / 2), add(st, l2, sg * wb / 2)
+      u, v = add(e, l, -sg * wa / 2), add(st, l2, -sg * wb / 2)
+      inner, outer = meet(a, d, b, d2), meet(u, d, v, d2)
+      return nil if [[inner, a, d], [b, inner, d2], [outer, u, d], [v, outer, d2]].any? { |x, y, w| dot(sub(x, y), w) < -0.5 }
+      return nil if dot(sub(outer, u), d) < depth - 0.5 || dot(sub(v, outer), d2) < depth - 0.5
+      turned(tidy([inner, a, u, outer, v, b]))
+    end
+
+    # The same outline, always anticlockwise, from the same corner.
+    def turned(poly)
+      poly.each_index.map { |i| cross(poly[i - 1], poly[i]) }.inject(0.0, :+) < 0 ? poly.reverse.rotate(-1) : poly
     end
 
     # How far a run can go on over a landing before any part of its width leaves it.
@@ -381,8 +411,36 @@ module JNRStair
       w > 0 ? [w, LIMITS['width'][0].to_f].max : type['width']
     end
 
+    # The type with the rise after which this stair or ramp gets a landing, when it has its own. 0 is never.
+    def rested(type, spec) spec['flight'].nil? ? type : type.merge('flight' => [spec['flight'].to_f, 0.0].max) end
+
+    # Gives a stair or ramp another rise between landings (nil is that of its type). Landings that were only there
+    # because of the old one go away, and long runs are divided. Landings somebody drew stay.
+    def rest_at(spec, type, rise)
+      full = longest(rested(type, spec), steps(spec, type)[1], 1_000_000)
+      runs = spec['runs'].map(&:dup).each_with_object([]) do |q, out|
+        plain = q['turn'].to_f.zero? && (q.keys - %w[n turn id]).empty?
+        if out.any? && plain && out[-1]['last'] == full then out[-1].merge!('n' => out[-1]['n'] + q['n'], 'last' => q['n'])
+        else out << q.merge('last' => q['n'])
+        end
+      end
+      spec = rise.nil? ? spec.reject { |k, _| k == 'flight' } : spec.merge('flight' => rise.to_f)
+      most = longest(rested(type, spec), steps(spec, type)[1], 1_000_000)
+      runs = runs.map { |q| q.reject { |k, _| k == 'last' } }.flat_map do |q|
+        parts = [q.merge('n' => [q['n'], most].min)]
+        left = q['n'] - parts[0]['n']
+        while left > 0
+          parts << { 'n' => [left, most].min, 'turn' => 0.0 }
+          left -= parts[-1]['n']
+        end
+        parts
+      end
+      spec.merge('runs' => number(runs))
+    end
+
     # Keeps the run list in step with the number of risers now needed.
     def rebalance(spec, type)
+      type = rested(type, spec)
       spec = Wind.fresh(spec, type) if spec['wind'] && !ramp?(type)
       return Shape.settle(spec, type) if spec['shape']
       n, r, = steps(spec, type)
@@ -747,6 +805,7 @@ module JNRStair
     # What the next run would be if it were aimed at pt.
     # want: world-free direction [x, y] to force, or nil to follow the cursor.
     def aim(spec, type, pt, want = nil, tol = 7.0)
+      type = rested(type, spec)
       lay = layout(spec, type)
       left_over = lay['count'] - lay['placed']
       return nil if left_over < 1

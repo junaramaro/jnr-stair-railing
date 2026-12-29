@@ -75,7 +75,7 @@ module JNRRailing
         'notes' => JNRStairRailing::Notes.state(g), 'any' => !g.nil? || list.any?, 'where' => g ? place(model, g, spec) : '', 'lift' => spec['lift'].to_f.round(3), 'aside' => spec['aside'].to_f.round(3), 'trimmed' => !g.nil? && Ends.any?(spec), 'over_a' => ((spec['over'] || {})['a'] || type['ext']).to_f, 'over_b' => ((spec['over'] || {})['b'] || type['ext_end']).to_f,
         'lost' => Store.lost(model, type), 'post_w' => (d = Store.post_part(model, type)) ? (d.bounds.width.to_f / MM).round(1) : nil,
         'post_a' => end_post(spec, type, 'a'), 'post_b' => end_post(spec, type, 'b'), 'post_c' => end_post(spec, type, 'c'), 'ground' => spec['ground'] != false, 'picked' => !Ground.picked(spec).nil?, 'reached' => !Reach.picked(spec).nil?, 'unlike' => unlike(model, g),
-        'on_ramp' => src['kind'] == 'stair' && g && (r = PathEdit.host_of(model, g, spec)) && (r['ramp'] || r['form'] == 'ramp') ? true : false, 'top_end' => src['kind'] == 'stair' && g && (h = PathEdit.host_of(model, g, spec)) ? TopEnd.state(h, spec, type) : nil, 'top_own' => !spec['onto'].nil?, 'tip_a' => tip_of(spec, type, 'a'), 'tip_b' => tip_of(spec, type, 'b'), 'own' => own?(spec), 'tips' => JNRRailing.tool.is_a?(TipTool), 'cut_ends' => (spec['ends'] || {}).keys, 'open' => !g.nil? && !src['closed'], 'op' => JNRRailing.tool.is_a?(EndTool) ? JNRRailing.tool.mode : nil, 'counts' => g ? JSON.parse(g.get_attribute(DICT, 'counts') || '{}') : {} }
+        'on_ramp' => src['kind'] == 'stair' && g && (r = PathEdit.host_of(model, g, spec)) && (r['ramp'] || r['form'] == 'ramp') ? true : false, 'top_end' => src['kind'] == 'stair' && g && (h = PathEdit.host_of(model, g, spec)) ? TopEnd.state(h, spec, type) : nil, 'top_own' => !spec['onto'].nil?, 'tip_a' => tip_of(spec, type, 'a'), 'tip_b' => tip_of(spec, type, 'b'), 'own' => own?(spec), 'tips' => JNRRailing.tool.is_a?(TipTool), 'cut_ends' => (spec['ends'] || {}).keys, 'posts_move' => spec['posts_move'] == true, 'open' => !g.nil? && !src['closed'], 'op' => JNRRailing.tool.is_a?(EndTool) ? JNRRailing.tool.mode : nil, 'counts' => g ? JSON.parse(g.get_attribute(DICT, 'counts') || '{}') : {} }
     end
 
     def place(model, g, spec)
@@ -129,6 +129,7 @@ module JNRRailing
       when 'like_type' then like_type(model, data)
       when 'shift' then shift(model, data['key'].to_s, data['value'])
       when 'ends' then start_ends(model, data.to_s)
+      when 'posts_move' then (g = target(model)) && edit(model, g, data ? 'Posts move with the end' : 'Posts stay in place') { |s| data ? s.merge('posts_move' => true) : s.reject { |k, _| k == 'posts_move' } }
       when 'ends_off' then (g = target(model)) && edit(model, g, 'Remove trims and cuts') { |s| Ends.bare(s) }
       when 'restore' then (g = target(model)) && edit(model, g, 'Put railing path back') { |s| Ends.bare(s).merge('skip' => [], 'source' => s['source'].reject { |k, _| k == 'path' }) }
       when 't_finish', 't_back', 't_cancel' then JNRRailing.tool.panel_action(name) if JNRRailing.tool
@@ -402,7 +403,7 @@ module JNRRailing
       end
     end
 
-    def on_side(side) { 'flip' => side == 'right' }.merge(side == 'center' ? { 'center' => true } : {}) end
+    def on_side(side) { 'flip' => side == 'right' || side == true }.merge(side == 'center' ? { 'center' => true } : {}) end
     def side_of(src) src['center'] ? 'center' : src['flip'] ? 'right' : 'left' end
 
     # Which side of its line a railing stands on, or on the middle of it.

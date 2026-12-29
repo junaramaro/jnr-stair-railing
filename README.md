@@ -176,7 +176,7 @@ come from the stair by themselves, and what you do not move stays where it was.
 
 - Posts and balusters are cut to the surface they meet, and posts stand on one step or landing.
 - Rails are mitred at corners, also where they turn into a slope.
-- The railings on both sides of a stair line up, and **Match** gives one the settings of the other.
+- The posts and balusters on both sides of a stair line up, and **Match** gives one the settings of the other.
 - The first, last and corner posts can be switched on and off for one railing.
 - Rails can be trimmed, extended, split and joined. **Stand on a face** takes the posts to any
   face you pick.
@@ -213,7 +213,7 @@ another kind than those at the ends and corners, and posts and balusters can be 
 
 ## Install
 
-1. Download `dist/jnr_stair_railing_2.22.0.rbz`.
+1. Download `dist/jnr_stair_railing_2.22.2.rbz`.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > JNR Stair and Railing**.
 
@@ -239,8 +239,11 @@ Neither is needed.
 
 ## Good to know
 
-- When a railing on a stair is extended to a wall, only its rails go on, because there may be no
-  floor there. On a drawn line the posts and balusters go on too.
+- Trimming or extending a railing leaves its posts and balusters where they are. In a part that is
+  added, balusters go on and a new post comes at each post spacing. **Move with the end** in the
+  panel puts a post at the new end instead.
+- A ramp gets a landing after every 760 mm of height. **Landing after** in the settings bar changes
+  that, and 0 is never.
 - A rail that turns a corner into a slope is level for a few centimetres at the corner, so that
   both cuts match. A very sharp turn on a very short part can be a few millimetres off.
 - A ramp's slope is set in its type, and the slope sets its length.

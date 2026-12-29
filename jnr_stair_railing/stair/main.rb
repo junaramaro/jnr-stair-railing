@@ -76,6 +76,7 @@ module JNRStair
       end
       @last[types[d['type']]['form']] = d['type']
       d['type'] = name
+      d['flight'] = nil
       d['width'] = d['going'] = 0.0
       # Each form keeps its own usual height.
       d['top'] = d['base'] + (@heights[form] || (form == 'ramp' ? 500.0 : 3000.0))
@@ -234,7 +235,7 @@ module JNRStair
         d['type'] = v
         d['width'] = d['going'] = 0.0
         d.delete('last')
-        d['steps'] = nil
+        d['steps'] = d['flight'] = nil
       } }
     end
 
@@ -244,6 +245,14 @@ module JNRStair
         next (UI.beep; Panel.say("The height has to be at least #{low} mm.")) if v < low || v > 100_000
         d['top'] = d['base'] + v
         d['fixed'] = false
+      } }
+    end
+
+    # After how much rise the plugin makes a landing by itself.
+    def rest_item(d, type)
+      v = Kernel.rested(type, d)['flight']
+      { id: 'rest', kind: :length, label: 'Landing after', value: v > 0 ? "#{v.round(1)} mm up" : 'Never', tip: 'A landing is made each time it has gone up this much. Type 0 for never', set: lambda { |x|
+        d['flight'] = [[x, 0.0].max, Kernel::LIMITS['flight'][1]].min.to_f
       } }
     end
 

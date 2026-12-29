@@ -2,7 +2,7 @@
 
 Every change is checked against this file before it is delivered.
 
-Version checked: 2.22.0, on 29 December 2026.
+Version checked: 2.22.2, on 30 December 2026.
 Checked by the script, the test suites and the live check (section 6), in separate test windows:
 
 - 2.20.0: the panel begins with what most people need, and one button shows all of it. Rare commands are in three groups of the menu. The last run of any stair or ramp can be taken back, also when it is finished. The help explains how two stairs combine. Checked by the script, the test suites and live in SketchUp 2020 and 2027
@@ -166,6 +166,10 @@ Think each command through for all of these people, every time.
 | D59 | The bar has only what is needed while drawing, as Revit's Options Bar: finish, stop, type, line, offset, width, height and automatic landing. It is one row in a view of 1200. Offset and free landing are only in the bar, so they do not work while it is off | Tests, Read |
 | D60 | Your own number of risers is kept as `'steps' => { 'n', 'h' }`, the same record combined stairs use, so older versions read it. It holds until the height or riser rule changes. Too few or too many is refused with the range that fits | Tests |
 | D61 | A railing in the centre of its line has `'center' => true` in its `source`. `Builder.on_line` is the only place that turns that into an offset of 0, and its own side offset is added to it. JNR Align and Trim & Extend go through `Builder.lay`, so they need no change | Tests |
+| D62 | `flight` in the record of a stair or ramp is its own rise between landings, 0 for never. `Kernel.rested` puts it in the type, and everything that divides runs goes through it. A landing the plugin adds is always said, and shown before (the box at the pointer) | Tests |
+| D63 | Posts in between and balusters are spaced between where the posts really stand, not between the ends of the parts of the line. So they are at the same places on both sides of every run. `same_test.rb` | Tests, Live |
+| D64 | A run that is placed by hand snaps in line with the run before it, and the landing between them has square corners (`Kernel.squared`). While drawing, edges of other stairs and railings only count at the height that is drawn | Tests, Live |
+| D65 | Trimming or extending a railing never moves its posts, balusters or brackets. The rail follows the end, balusters go on in a part that is added, and a post comes each time the post distance is reached, counted from the last one. `posts_move` in `spec` is the user's choice to have them move with the end. `stay_test.rb` | Tests, Live |
 | D48 | Taking back a run is one undo step, and drawing goes on at once. The height, type, railings and lock stay. With one run left the stair stays until the new one is placed. A stair that changes or goes away while it is drawn, as with an undo, is read again. `back_test.rb` | Tests, Live |
 | D45 | The type holds how a railing looks, one railing holds where it stands. What one railing has of its own is only kept when it differs from the type, says "Only this railing", and has a link back (`Panel::OWN`). `as_built` turns it into a type | Tests, Live |
 | D46 | The two bends at the end of a handrail are whole pieces of their own, cut on the mitre. Without a post there it only turns down (`Kernel.tips`) | Tests, Live |
@@ -204,6 +208,7 @@ Do not rename or remove these. Adding is fine. (Script: C1)
 | `beside` in `host` (mm a stringer takes on the left and right) | `JNR_Stair`, steel and wood stairs only | Railings |
 | `editing` | `JNR_Stair` or `JNR_Railing`, while the line or faces are open. Its parts are hidden until it is closed | Both sides, Trim & Extend |
 | `last` in `spec` (`on`, `t`, `len`) | `JNR_Stair` | Stairs. In `host` the last run simply is that much longer |
+| `posts_move` in `spec` | `JNR_Railing`: posts move with a trimmed end. Without it they stay | Railings |
 | `onto` in `spec` | `JNR_Railing`: ends on the upper floor | Railings |
 | `flat` | `JNR_Railing`, beside `editing`: the height of a line that lies flat | Railings |
 | `away` | `JNR_StairRailing`, on the model while other things are hidden | Both sides |
