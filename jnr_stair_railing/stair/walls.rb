@@ -125,6 +125,14 @@ module JNRStair
       status
     end
 
+    def settings_bar
+      return [{ id: 'no', kind: :no, tip: 'Stop', set: -> { close } }] if @set.nil? || @problem
+      door = @set['door'] ? 'yes' : 'no'
+      [{ id: 'yes', kind: :yes, tip: 'Make the pink walls (Enter)', set: -> { make(Sketchup.active_model.active_view) } }, { id: 'no', kind: :no, tip: 'Stop', set: -> { close } },
+       { id: 't', kind: :length, label: 'Wall thickness', value: "#{@set['t'].round(1)} mm", tip: 'Thickness of all walls', set: ->(v) { @set = Under.clean(@set.merge('t' => v)) } },
+       { id: 'door', kind: :next, label: 'Door', now: door, value: door == 'yes' ? 'Yes' : 'No', options: [%w[yes Yes], %w[no No]], tip: 'An opening for a door, where there is enough height (Tab)', set: ->(v) { @set = @set.merge('door' => v == 'yes') } }]
+    end
+
     def take(mm) @set = Under.clean(@set.merge('t' => mm)) end
 
     def onMouseMove(_f, x, y, view)
@@ -165,7 +173,9 @@ module JNRStair
       true
     end
 
-    def onReturn(view)
+    def onReturn(view) make(view) end
+
+    def make(view)
       return close(view) if gone?
       return UI.beep if @problem
       model = view.model

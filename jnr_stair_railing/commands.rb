@@ -112,6 +112,9 @@ module JNRStairRailing
       own.add_item('Pick bottom and top heights') { s.start_elevations }
       tips = own.add_item('Show tips on the screen') { Native.tips = !Native.tips?; model.active_view.invalidate }
       own.set_validation_proc(tips) { Native.tips? ? MF_CHECKED : MF_UNCHECKED } if own.respond_to?(:set_validation_proc)
+      strip = own.add_item('Show the settings bar while drawing') { Bar.on = !Bar.on?; model.active_view.invalidate }
+      own.set_validation_proc(strip) { Bar.on? ? MF_CHECKED : MF_UNCHECKED } if own.respond_to?(:set_validation_proc)
+      own.add_item('Put the settings bar back in its corner') { Bar.place = nil; model.active_view.invalidate }
       own.add_item('Update from file') { Update.ask }
       menu.add_separator
       menu.add_item(panel)

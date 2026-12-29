@@ -8,7 +8,7 @@ module JNRStair
       JNRStair.tool = self
       @ip = Sketchup::InputPoint.new
       again
-      Panel.show
+      Panel.show unless JNRStairRailing::Bar.on?
       status
     end
 
@@ -157,11 +157,24 @@ module JNRStair
     def hint
       return @why if @why
       w = draft['wind']
-      @origin ? "Click the way the first step goes. #{NAMES[w['kind']]}, turning #{w['way']}." : "Click where the stair starts. #{NAMES[w['kind']]}, turning #{w['way']}. Choose another shape in the panel."
+      @origin ? "Click the way the first step goes. #{NAMES[w['kind']]}, turning #{w['way']}." : "Click where the stair starts. #{NAMES[w['kind']]}, turning #{w['way']}."
     end
 
     def keys_text
       @origin ? 'Tab = turn the other way   Arrows = lock   type 270d = how far it turns   Esc = back' : 'Tab = turn the other way   type a height   Right-click = choose a shape   Esc = stop'
+    end
+
+    def settings_bar
+      model = Sketchup.active_model
+      d = draft
+      type = settings[1]
+      w = d['wind']
+      ways = { 'left' => 'Left', 'right' => 'Right' }
+      width = d['width'] > 0 ? d['width'] : type['width']
+      [{ id: 'no', kind: :no, tip: 'Stop', set: -> { model.select_tool(nil) } }, JNRStair.shape_item(w['kind']), JNRStair.type_item(model, d, Store.types(model)),
+       { id: 'way', kind: :next, label: 'Turns', now: w['way'], value: ways[w['way']], options: ways.to_a, tip: 'Which way it turns, going up (Tab)', set: ->(v) { Panel.act('wind', 'key' => 'way', 'value' => v) } },
+       { id: 'width', kind: :length, label: 'Width', value: "#{width.round(1)} mm", tip: 'Width of the steps. Type 0 for the width of the type', set: ->(v) { a, b = Kernel::LIMITS['width']; d['width'] = v < 1 ? 0.0 : [[v, a].max, b].min.to_f } },
+       JNRStair.height_item(d, type)]
     end
 
     def getMenu(menu)

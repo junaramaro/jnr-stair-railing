@@ -147,13 +147,12 @@ module JNRRailing
   # Over a stair or ramp it offers its sides. Anywhere else it draws like the Line tool.
   class RailTool
     include Told
-    SIDES = %w[near both].freeze
+    SIDES = { 'left' => 'Left', 'center' => 'Centre', 'right' => 'Right' }.freeze
 
     def activate
       @ip = Sketchup::InputPoint.new
       @pts = []
       @mode = 'near'
-      @flip = false
       JNRRailing.tool = self
       status
     end
@@ -166,9 +165,9 @@ module JNRRailing
     end
 
     def keys_text
-      if @pts.any? then 'Enter = finish   Tab = other side of the line   Backspace = step back   Arrows = lock   Shift = hold   or type a length'
+      if @pts.any? then "Enter = finish   Tab = side of the line (#{SIDES[line_side].downcase})   Backspace = step back   Arrows = lock   Shift = hold   or type a length"
       elsif @stair then "Tab = #{@mode == 'both' ? 'one side' : 'both sides'}   Right-click = choose a type"
-      else "Type: #{JNRRailing.draft(Sketchup.active_model)['type']}   Right-click = choose a type   Esc = stop"
+      else "Tab = side of the line (#{SIDES[line_side].downcase})   Type: #{JNRRailing.draft(Sketchup.active_model)['type']}   Right-click = choose a type   Esc = stop"
       end
     end
 
@@ -179,6 +178,38 @@ module JNRRailing
     end
 
     def panel_state() state('Drawing a railing', @pts.length > 1, @pts.any?) end
+
+    # Where a railing on a line stands, seen along the line as it is drawn. The choice stays for the next one.
+    def sides() SIDES.keys end
+
+    def line_side
+      s = JNRRailing.draft(Sketchup.active_model)['line_side']
+      sides.include?(s) ? s : sides[0]
+    end
+
+    def line_side=(side) JNRRailing.draft(Sketchup.active_model)['line_side'] = side end
+
+    # The preview is made again after a change in the bar.
+    def refresh
+      @key = nil
+      status
+      Sketchup.active_model.active_view.invalidate
+    end
+
+    def settings_bar
+      model = Sketchup.active_model
+      d = JNRRailing.draft(model)
+      types = Store.types(model)
+      a, b = Kernel::LIMITS['aside']
+      over = @pts.empty? && @stair ? true : false
+      [{ id: 'yes', kind: :yes, off: @pts.length < 2, tip: 'Finish the line (Enter)', set: -> { finish(model.active_view) } }, { id: 'no', kind: :no, tip: 'Stop', set: -> { model.select_tool(nil) } },
+       types_in_bar? ? { id: 'type', kind: :pick, label: 'Type', now: d['type'], value: d['type'], options: types.keys.map { |k| [k, k] }, tip: 'The panel has pictures of all types', set: ->(v) { d['type'] = v } } : nil,
+       @pts.any? ? nil : { id: 'mode', kind: :next, label: 'On a stair', now: @mode, value: @mode == 'both' ? 'Both sides' : 'One side', options: [['near', 'One side'], ['both', 'Both sides']], tip: "One side: the side you point at#{' (Tab)' if over}", set: ->(v) { @mode = v } },
+       { id: 'side', kind: :next, label: 'Side of the line', now: line_side, value: SIDES[line_side], options: sides.map { |k| [k, SIDES[k]] }, tip: "Where the railing stands on a line you draw, seen in the direction you draw#{' (Tab)' unless over}", set: ->(v) { self.line_side = v } },
+       { id: 'aside', kind: :length, label: 'Offset', value: "#{d['aside'].to_f.round(1)} mm", tip: 'Further in from the edge or line. Minus is out', set: ->(v) { d['aside'] = [[v, a].max, b].min.to_f } }]
+    end
+
+    def types_in_bar?() true end
 
     def panel_action(name)
       v = Sketchup.active_model.active_view
@@ -284,7 +315,7 @@ module JNRRailing
       pts = @pts
       @pts = []
       @lock = @hold = nil
-      JNRRailing.add_on_line(view.model, pts, closed, @flip)
+      JNRRailing.add_on_line(view.model, pts, closed, line_side)
       status
       view.invalidate
     end
@@ -299,7 +330,7 @@ module JNRRailing
       return if repeat > 1
       case key
       when KEY[:tab]
-        if @pts.any? then @flip = !@flip
+        if @pts.any? || !@stair then self.line_side = sides[(sides.index(line_side) + 1) % sides.length]
         else @mode = @mode == 'both' ? 'near' : 'both'
         end
         @key = nil
@@ -375,14 +406,15 @@ module JNRRailing
 
     # Where the rails will be, with the offsets, so nothing jumps when it is finished.
     def rails_at(model, line)
-      type = Store.drawn(model, JNRRailing.draft_type(model))
-      key = [line.map(&:to_a), @flip, type, more = JNRRailing.draft_more(model)]
+      side = line_side
+      type = Builder.on_line(Store.drawn(model, JNRRailing.draft_type(model)), 'center' => side == 'center')
+      key = [line.map(&:to_a), side, type, more = JNRRailing.draft_more(model)]
       return @rails if key == @rails_key
       @rails_key = key
       o = line[0]
       pts = line.each_with_object([]) { |p, l| l << p if l.empty? || p.distance(l[-1]) > 0.04 }.map { |p| [p.x - o.x, p.y - o.y, p.z - o.z].map { |v| v.to_f / MM } }
       bare = type.merge('bal' => type['bal'].merge('mode' => 'none'), 'post' => type['post'].merge('max' => 0.0), 'fill' => type['fill'].merge('kind' => 'none'))
-      @rails = pts.length < 2 ? [] : lines_of(Kernel.layout(Kernel.drawn_path(pts, false), false, @flip ? -1 : 1, bare, Store.sizes(model, type), [], more), Geom::Transformation.new(o))
+      @rails = pts.length < 2 ? [] : lines_of(Kernel.layout(Kernel.drawn_path(pts, false), false, side == 'right' ? -1 : 1, bare, Store.sizes(model, type), [], more), Geom::Transformation.new(o))
     rescue RuntimeError
       @rails = []
     end

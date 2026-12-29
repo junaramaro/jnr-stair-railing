@@ -197,6 +197,12 @@ module JNRStair
     def box() ['Extra room at the sides', Opening.side] end
     def points() @lines || [] end
     def take(mm) Opening.side = mm end
+
+    def settings_bar
+      [{ id: 'yes', kind: :yes, tip: 'Done', set: -> { close } },
+       { id: 'head', kind: :length, label: 'Headroom', value: "#{Headroom.limit.round(1)} mm", tip: 'Room above every step. More makes the opening longer', set: ->(v) { Headroom.limit = v } },
+       { id: 'side', kind: :length, label: 'Extra at the sides', value: "#{Opening.side.round(1)} mm", tip: 'Room between the stair and the floor, on both sides', set: ->(v) { Opening.side = v } }]
+    end
     def keys() 'Type a number for more room at both sides   Esc = done' end
 
     def hint

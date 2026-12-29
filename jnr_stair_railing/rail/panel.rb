@@ -71,7 +71,7 @@ module JNRRailing
         'lib_type' => library_state('types', spec['type'], type), 'profiles' => profile_list(model), 'tab' => take_tab,
         'gallery' => gallery(model), 'ready' => Kernel::STARTERS.keys - types.keys,
         'show_profile' => (n = @show_profile; @show_profile = nil; n), 'inside' => (x = inside(model)) && (PathEdit.editing?(x) ? 'path' : 'hand'), 'focus' => x && PathEdit.editing?(x) ? JNRStairRailing::Focus.state(model) : nil, 'over' => x && PathEdit.over?(x), 'flat' => x && !x.get_attribute(DICT, PathEdit::FLAT).nil?, 'tool' => tool_state, 'toast' => take_toast,
-        'selected' => g ? (g.name.empty? ? 'Railing' : g.name) : nil, 'on_stair' => src['kind'] == 'stair', 'skip' => (spec['skip'] || []).any? || !src['path'].nil?, 'changed' => !src['path'].nil?,
+        'selected' => g ? (g.name.empty? ? 'Railing' : g.name) : nil, 'on_stair' => src['kind'] == 'stair', 'line_side' => src['kind'] == 'path' ? side_of(src) : nil, 'skip' => (spec['skip'] || []).any? || !src['path'].nil?, 'changed' => !src['path'].nil?,
         'notes' => JNRStairRailing::Notes.state(g), 'any' => !g.nil? || list.any?, 'where' => g ? place(model, g, spec) : '', 'lift' => spec['lift'].to_f.round(3), 'aside' => spec['aside'].to_f.round(3), 'trimmed' => !g.nil? && Ends.any?(spec), 'over_a' => ((spec['over'] || {})['a'] || type['ext']).to_f, 'over_b' => ((spec['over'] || {})['b'] || type['ext_end']).to_f,
         'lost' => Store.lost(model, type), 'post_w' => (d = Store.post_part(model, type)) ? (d.bounds.width.to_f / MM).round(1) : nil,
         'post_a' => end_post(spec, type, 'a'), 'post_b' => end_post(spec, type, 'b'), 'post_c' => end_post(spec, type, 'c'), 'ground' => spec['ground'] != false, 'picked' => !Ground.picked(spec).nil?, 'reached' => !Reach.picked(spec).nil?, 'unlike' => unlike(model, g),
@@ -121,6 +121,7 @@ module JNRRailing
       when 'help' then Native.help
       when 'note' then JNRStairRailing::Notes.set(target(model), data['key'].to_s, data['value'])
       when 'flip' then flip(model)
+      when 'line_side' then line_side(model, data.to_s)
       when 'match' then match(model)
       when 'tips' then JNRRailing.start_tips
       when 'own_type' then own_type(model)
@@ -302,7 +303,7 @@ module JNRRailing
       end
       t['post'] = t['post'].merge('corners' => posts['c'], 'slopes' => posts['c'] && t['post']['slopes']) if posts.key?('c')
       t['lift'] = t['lift'].to_f + spec['lift'].to_f
-      t['offset'] = t['offset'].to_f + spec['aside'].to_f
+      t['offset'] = (spec['source']['center'] ? 0.0 : t['offset'].to_f) + spec['aside'].to_f
       t['top'] = spec['onto'] ? 'floor' : 'step' unless spec['onto'].nil?
       Kernel.clean_type(t)
     end
@@ -320,7 +321,8 @@ module JNRRailing
       leave(model)
       done = operation(model, 'New type from a railing') do
         Store.save_types(model, types.merge(name => type))
-        Builder.build(g, OWN.inject(spec) { |s, k| s.reject { |x, _| x == k } }.merge('type' => name), type)
+        bare = OWN.inject(spec) { |s, k| s.reject { |x, _| x == k } }
+        Builder.build(g, bare.merge('type' => name, 'source' => bare['source'].reject { |k, _| k == 'center' }), type)
         true
       end
       return unless done
@@ -396,8 +398,20 @@ module JNRRailing
         return say('The other side already has a railing.') if busy
         edit(model, g, 'Switch railing side') { |s| Ends.bare(s).merge('skip' => [], 'source' => src.reject { |k, _| k == 'path' }.merge('side' => other)) }
       else
-        edit(model, g, 'Flip railing') { |s| s.merge('source' => src.merge('flip' => !src['flip'])) }
+        line_side(model, src['flip'] ? 'left' : 'right')
       end
+    end
+
+    def on_side(side) { 'flip' => side == 'right' }.merge(side == 'center' ? { 'center' => true } : {}) end
+    def side_of(src) src['center'] ? 'center' : src['flip'] ? 'right' : 'left' end
+
+    # Which side of its line a railing stands on, or on the middle of it.
+    def line_side(model, side)
+      g = target(model)
+      return unless g && RailTool::SIDES.key?(side)
+      src = Store.spec(g)['source']
+      return if src['kind'] == 'stair' || side_of(src) == side
+      edit(model, g, 'Side of the line') { |s| s.merge('source' => src.reject { |k, _| k == 'center' }.merge(on_side(side))) }
     end
 
     # Changes a copy of the type, then rebuilds everything that uses it in one undo step.

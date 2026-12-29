@@ -47,6 +47,8 @@ module JNRStair
         top = d['top']
         spec = { 'type' => current(model), 'height' => top - base, 'align' => d['align'], 'width' => d['width'],
                  'going' => d['going'] > 0 ? d['going'] : Kernel.calc_going(type, top - base), 'last' => d['last'], 'first' => d['first'], 'cut' => d['cut'], 'runs' => [], 'complete' => false }
+        own = JNRStair.own_steps(d, type)
+        spec['steps'] = own if own
         spec = Kernel.rebalance(spec.merge('wind' => Wind.clean(d['wind'])), type) if JNRStair.tool.is_a?(WindTool) && !Kernel.ramp?(type)
       end
       lay = Kernel.layout(spec, type)
@@ -71,7 +73,7 @@ module JNRStair
         'inside' => (x = inside(model)) && (OpenEdit.editing?(x) ? (x.get_attribute(DICT, OpenEdit::KEY) =~ /\Alanding/ ? 'landing' : 'faces') : 'hand'), 'focus' => focus_on(model) ? JNRStairRailing::Focus.state(model) : nil, 'low' => lowest(type), 'edge_fit' => tight.round(3), 'ge_lost' => !type['ge_np'].empty? && ge.nil?, 'air' => (lay['runs'] + lay['landings']).any? { |x| x['over'] },
         'np_lost' => !type['np'].empty? && Store.nosing(model, type).nil?,
         'wind' => wind_state(spec, type, lay), 'edit' => tool_state && tool_state['edit'], 'shape' => shape && { 'body' => shape['body'], 'plan' => (g ? OpenEdit.editing?(g) : false), 'n' => shape['steps'].length, 'slope' => lay['slope'] && lay['slope'].round(1) }, 'drawn' => model.selection.to_a.any? { |e| e.is_a?(Sketchup::Edge) || e.is_a?(Sketchup::Face) }, 'pair' => model.selection.to_a.count { |e| Store.stair?(e) } == 2,
-        'gallery' => gallery(model),
+        'gallery' => gallery(model), 'risers' => shape || spec['wind'] || (range = Kernel.step_range(type, spec['height'])).nil? ? nil : { 'range' => range, 'own' => !spec['steps'].nil? && lay['count'] == spec['steps']['n'] },
         'show_profile' => (n = @show_profile; @show_profile = nil; n), 'tool' => tool_state, 'toast' => take_toast,
         'from_click' => JNRStair.draft(model)['from_click'], 'runs' => spec['runs'].map { |r| r['n'] },
         'run_len' => lay['runs'].map { |r| r['len'].round }, 'run_rise' => lay['runs'].map { |r| (r['z1'] - r['z0']).round },
@@ -394,6 +396,10 @@ module JNRStair
       g = target(model)
       return LastStep.set(model, g, key, nil) if Kernel::LAST.key?(key)
       return LastStep.set_first(model, g, key, nil) if Kernel::FIRST.key?(key)
+      if key == 'steps'
+        return JNRStair.draft(model)['steps'] = nil unless g
+        return edit(model, g, 'Number of risers') { |s| s.reject { |k, _| k == 'steps' } }
+      end
       return unless %w[width going].include?(key)
       if g
         edit(model, g, 'Use type size') do |s|
@@ -621,6 +627,14 @@ module JNRStair
         a, b = Kernel::LIMITS[key]
         num = [[num, a].max, b].min.to_f
         g ? edit(model, g, "Stair #{key == 'width' ? 'width' : 'run depth'}") { |s| s.merge(key => num) } : d[key] = num
+      when 'steps'
+        return if num.nil?
+        s = g ? Store.spec(g) : { 'height' => d['top'] - d['base'] }
+        type = g ? Store.type_of(model, g, s) : Store.types(model)[d['type']]
+        return if s['shape'] || s['wind']
+        bad = JNRStair.steps_trouble(type, s['height'], num.round)
+        return say(bad) || refresh if bad
+        g ? edit(model, g, 'Number of risers') { |x| x.merge('steps' => { 'n' => num.round, 'h' => x['height'] }) } : d['steps'] = num.round
       when 'off_b', 'off_t'
         return if g.nil? || num.nil?
         num = [[num, -2000.0].max, 2000.0].min

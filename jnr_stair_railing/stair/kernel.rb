@@ -107,10 +107,17 @@ module JNRStair
       solve(type, h)
     end
 
+    # The fewest and most risers a stair of this type can have for a height, or nil when the type sets the riser itself.
+    def step_range(type, height)
+      return nil if ramp?(type) || type['mode'] == 'exact'
+      low = [(height / (type['riser'] + 0.5) - 1e-6).ceil, 2].max
+      [low, [(height / 80.0).floor, low].max]
+    end
+
     # Run depth from the rule a x riser + b x depth = target, never under the type's minimum.
-    def calc_going(type, height)
+    def calc_going(type, height, riser = nil)
       return 0.0 if ramp?(type) || !type['calc']
-      _, r, = solve(type, height)
+      r = riser || solve(type, height)[1]
       g = (type['calc_target'] - type['calc_r'] * r) / type['calc_g']
       step = type['calc_round']
       g = (g / step).round * step if step > 0
@@ -781,8 +788,8 @@ module JNRStair
     end
 
     # Straight runs that use up what is left, with landings where they are due.
-    def fill(runs, type, height)
-      n, r, = solve(type, height)
+    def fill(runs, type, height, own = nil)
+      n, r, = steps({ 'height' => height, 'steps' => own }, type)
       left_over = n - runs.map { |q| q['n'] }.inject(0, :+)
       out = runs.map(&:dup)
       if out.any? && left_over > 0

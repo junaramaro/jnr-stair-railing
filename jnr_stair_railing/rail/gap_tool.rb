@@ -101,7 +101,7 @@ module JNRRailing
       src = spec['source']
       flip = src['kind'] == 'stair' ? src['side'] == 'left' : src['flip'] ? true : false
       s = { 'type' => name, 'skip' => [], 'ground' => false, 'lift' => spec['lift'].to_f + FLOOR, 'aside' => spec['aside'].to_f,
-            'source' => { 'kind' => 'path', 'pts' => [[0.0, 0.0, 0.0], Kernel.add([0.0] * 3, d, wide)], 'closed' => false, 'flip' => flip } }
+            'source' => { 'kind' => 'path', 'pts' => [[0.0, 0.0, 0.0], Kernel.add([0.0] * 3, d, wide)], 'closed' => false, 'flip' => flip }.merge(src['center'] ? { 'center' => true } : {}) }
       tr = Builder.upright(g.transformation)
       at = Geom::Transformation.axes(Builder.pt(Kernel.add(a, d, off)).transform(tr), tr.xaxis, tr.yaxis, tr.zaxis)
       gate = Builder.create(model, s, own, at)
@@ -216,22 +216,40 @@ module JNRRailing
       view.invalidate
     end
 
+    def settings_bar
+      model = Sketchup.active_model
+      kind = @gate ? 'gate' : 'gap'
+      [{ id: 'yes', kind: :yes, tip: 'Done', set: -> { model.select_tool(nil) } },
+       { id: 'gate', kind: :next, label: 'Make', now: kind, value: @gate ? 'Gate' : 'Only an opening', options: [%w[gate Gate], ['gap', 'Only an opening']], tip: 'A gate needs a straight, level place (Tab)', set: ->(v) { @gate = v == 'gate'; @problem = nil } },
+       @from ? { id: 'wide', kind: :length, label: 'Width', value: "#{span.round} mm", tip: 'Type the width instead of a second click', set: ->(v) { typed(v) } } : nil]
+    end
+
+    # The bar asks for this after every change. The first click stays.
+    def refresh
+      update if stale?
+      status
+      Sketchup.active_model.active_view.invalidate
+    end
+
     def enableVCB?() true end
 
     def onUserText(text, view)
-      w = text.to_l.to_f / MM
+      typed(text.to_l.to_f / MM)
+      status
+      view.invalidate
+    rescue ArgumentError
+      UI.beep
+    end
+
+    def typed(w)
       return UI.beep unless @from && w > 1
       way = @ways[@from[0]]
       back = @hot && @hot[1] < @from[1]
       to = @from[1] + (back ? -w : w)
       # Where there is no room that way, it goes the other way.
       to = @from[1] + (back ? w : -w) unless to.between?(-0.5, way[:long] + 0.5)
-      return (@problem = 'This railing is not that long from here.') && status && view.invalidate unless to.between?(-0.5, way[:long] + 0.5)
+      return @problem = 'This railing is not that long from here.' unless to.between?(-0.5, way[:long] + 0.5)
       finish(to)
-      status
-      view.invalidate
-    rescue ArgumentError
-      UI.beep
     end
 
     def finish(to)
@@ -306,6 +324,8 @@ module JNRRailing
       super
     end
 
+    def types_in_bar?() false end
+    def sides() %w[left right] end # in the middle of its line it would be inside the wall
     def panel_state() state('Handrail on a wall', @pts.length > 1, @pts.any?) end
 
     def hint

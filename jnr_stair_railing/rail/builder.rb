@@ -29,8 +29,11 @@ module JNRRailing
       [Kernel.drawn_path(src['pts'], src['closed']), src['closed'] ? true : false, src['flip'] ? -1 : 1, nil, nil]
     end
 
+    # On the middle of its line a railing has no offset of the type. Its own one still counts.
+    def on_line(type, src) src['center'] ? type.merge('offset' => 0.0) : type end
+
     def lay(model, group, spec, type)
-      type = Store.drawn(model, type)
+      type = on_line(Store.drawn(model, type), spec['source'])
       segs, closed, sign, stair, host = path(model, group, spec, type)
       segs = Trace.drape(host, segs, (type['offset'] + spec['aside'].to_f) * sign) if spec['source']['path']
       sizes = Store.sizes(model, type)
@@ -60,7 +63,7 @@ module JNRRailing
 
     # Railings that are the same in this can be the same component. One that stands on the surface below it is
     # like no other, as that surface can differ.
-    def likeness(g, s, t) [path(g.model, g, s)[0..2], s['skip'] || [], Ends.more(s), t, Ground.on?(s, t) || Ground.picked(s) || Reach.picked(s) ? g.persistent_id : nil] end
+    def likeness(g, s, t) [path(g.model, g, s)[0..2], s['source']['center'], s['skip'] || [], Ends.more(s), t, Ground.on?(s, t) || Ground.picked(s) || Reach.picked(s) ? g.persistent_id : nil] end
 
     # Identical railings on identical stairs share one definition from here on.
     def link_twins(list)

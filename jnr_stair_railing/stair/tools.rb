@@ -77,8 +77,9 @@ module JNRStair
         d = JNRStair.draft(model)
         type = Store.types(model)[d['type']]
         h = d['top'] - d['base']
+        own = JNRStair.own_steps(d, type)
         [{ 'type' => d['type'], 'height' => h, 'align' => d['align'], 'width' => d['width'],
-          'going' => d['going'] > 0 ? d['going'] : Kernel.calc_going(type, h), 'last' => d['last'], 'first' => d['first'] }.merge(d['cut'] ? { 'cut' => true } : {}), type]
+          'going' => d['going'] > 0 ? d['going'] : Kernel.calc_going(type, h, own && h / own['n']), 'last' => d['last'], 'first' => d['first'] }.merge(d['cut'] ? { 'cut' => true } : {}).merge(own ? { 'steps' => own } : {}), type]
       end
     end
 
@@ -168,7 +169,10 @@ module JNRStair
       v.z = 0
       return if v.length < 1 * MM
       d = direction(v)
-      @tr = Builder.frame(@origin, d)
+      aside = the_bar ? JNRStair.draft(Sketchup.active_model)['shift'].to_f : 0.0 # nothing works unseen
+      aside = 0.0 if @group # it goes on from where it is
+      l = Geom::Vector3d.new(-d.y, d.x, 0)
+      @tr = Builder.frame(aside.abs < 0.01 ? @origin : @origin.offset(l, aside * MM), d)
       _, type = settings
       @ghost = Kernel.aim(spec, type, [(v % d) / MM, 0.0])
     end
@@ -321,7 +325,7 @@ module JNRStair
       @runs += [run]
       @lock = nil
       @hold = nil
-      @free = false
+      @free = the_bar && JNRStair.draft(Sketchup.active_model)['free'] ? true : false
       @offset = nil
       @ghost = nil
       remaining <= 0 ? commit(Sketchup.active_model.active_view) : update
@@ -537,6 +541,30 @@ module JNRStair
       end
     end
 
+    # The bar on the screen: what Revit has in its options bar for a stair.
+    def settings_bar
+      model = Sketchup.active_model
+      d = JNRStair.draft(model)
+      s, type = settings
+      types = Store.types(model)
+      lay = [{ id: 'yes', kind: :yes, off: @runs.empty?, tip: 'Finish here (Enter)', set: -> { commit(model.active_view) } },
+             { id: 'no', kind: :no, tip: 'Stop, without what is not finished', set: -> { model.select_tool(nil) } }]
+      auto = d['free'] ? 'no' : 'yes'
+      landing = { id: 'free', label: 'Automatic landing', now: auto, value: auto.capitalize, options: [%w[yes Yes], %w[no No]], kind: :next,
+                  tip: 'Yes: a landing joins the runs. No: you click where each run starts', set: ->(v) { d['free'] = v == 'no'; @free = d['free'] && @runs.any?; @offset = nil } }
+      return lay + [landing] if @group
+      lay << JNRStair.type_item(model, d, types)
+      if @runs.empty?
+        words = { 'center' => 'Centre', 'left' => 'Left edge', 'right' => 'Right edge' }
+        lay << { id: 'align', kind: :next, label: 'Line', now: d['align'], value: words[d['align']], options: words.to_a, tip: 'Which part of the stair the line you draw is (Tab)', set: ->(v) { d['align'] = v } }
+        lay << { id: 'shift', kind: :length, label: 'Offset', value: "#{d['shift'].to_f.round(1)} mm", tip: 'How far the stair is to the left of the line you draw. Minus is to the right', set: ->(v) { d['shift'] = [[v, -5000.0].max, 5000.0].min } }
+      end
+      w = Kernel.layout(s.merge('runs' => []), type)['width']
+      lay << { id: 'width', kind: :length, label: 'Width', value: "#{w.round(1)} mm", tip: 'Width of the runs. Type 0 for the width of the type', set: ->(v) { a, b = Kernel::LIMITS['width']; d['width'] = v < 1 ? 0.0 : [[v, a].max, b].min.to_f } }
+      lay << JNRStair.height_item(d, type)
+      lay + [landing]
+    end
+
     # Right-click menu while drawing.
     def getMenu(menu)
       if @origin.nil? && @group.nil?
@@ -572,7 +600,7 @@ module JNRStair
 
     def finish_all
       s, type = settings
-      @runs = Kernel.fill(@runs, type, s['height'])
+      @runs = Kernel.fill(@runs, type, s['height'], s['steps'])
       commit(Sketchup.active_model.active_view)
     end
 

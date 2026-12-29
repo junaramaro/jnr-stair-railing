@@ -188,6 +188,11 @@ module JNRStair
 
     def onReturn(_view) gone? ? close : refresh end
 
+    def settings_bar
+      [{ id: 'yes', kind: :yes, tip: 'Done', set: -> { close } },
+       { id: 'head', kind: :length, label: 'Lowest allowed', value: "#{Headroom.limit.round(1)} mm", tip: 'Places lower than this are red', set: ->(v) { Headroom.limit = v } }]
+    end
+
     def onMouseMove(_f, _x, _y, view)
       return close(view) if gone?
       refresh if stamp != @seen

@@ -3,7 +3,7 @@ require 'json'
 
 module JNRStair
   ROOT = File.dirname(__FILE__).dup.force_encoding('UTF-8').freeze unless const_defined?(:ROOT, false)
-  %w[units native library window common focus update types notes ifc pack].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
+  %w[units native bar library window common focus update types notes ifc pack].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
   Native = JNRStairRailing::Native unless const_defined?(:Native, false)
   PickTool = JNRStairRailing::PickTool unless const_defined?(:PickTool, false)
   %w[kernel shape wind plan flat treads along edges slab codes profile library store seams assembled build_up builder slab_build shape_build preview tools line_up edit_tool from_tool wind_tool wind_edit last_step storeys slab_tool piece_tool open_edit under picture headroom opening walls drawing panel].each { |f| require File.join(ROOT, "#{f}.rb") }
@@ -16,6 +16,7 @@ module JNRStair
     'walls' => ['Close the space under the stair', 'Walls below the stair, with an opening for a door.'],
     'drawing' => ['Plan and section drawing', 'A flat drawing beside the stair, with its sizes, ready for LayOut.']
   }.freeze unless const_defined?(:FINISH, false)
+
 
   class << self
     include JNRStairRailing::Common
@@ -31,6 +32,22 @@ module JNRStair
       types = Store.types(model)
       d = (@drafts[model.object_id] ||= { 'base' => 0.0, 'top' => 3000.0, 'align' => 'center', 'from_click' => true, 'fixed' => false, 'width' => 0.0, 'going' => 0.0 })
       JNRStairRailing::Types.keep(d, types)
+    end
+
+    # The number of risers that was asked for, as a stair keeps it. Nil when it does not fit this height and type.
+    def own_steps(d, type)
+      h = d['top'] - d['base']
+      a, b = Kernel.step_range(type, h)
+      a && d['steps'].to_i.between?(a, b) ? { 'n' => d['steps'].to_i, 'h' => h } : nil
+    end
+
+    # What is wrong with a number of risers, or nil.
+    def steps_trouble(type, height, n)
+      a, b = Kernel.step_range(type, height)
+      return "This type makes every riser #{type['riser'].round(1)} mm high, so the height sets how many there are." unless a
+      return if n.between?(a, b)
+      return "That is too few. Risers of this type are at most #{type['riser'].round(1)} mm high, so it needs #{a} or more." if n < a
+      "That is too many. The steps would be lower than 80 mm. Use #{b} at most."
     end
 
     # The code shown behind the "?" button. A personal preference, not stair data.
@@ -197,6 +214,37 @@ module JNRStair
       Panel.leave(model)
       50.times { break unless model.active_path && model.close_active }
       model.select_tool(tool.new(g))
+    end
+
+    # ---------- the bar on the screen, for what more than one tool has ----------
+
+    def shape_item(now)
+      names = WindTool::NAMES
+      { id: 'shape', kind: :pick, label: 'Shape', now: now, value: names[now], options: names.to_a, tip: 'A spiral, or steps that turn one corner or two', set: lambda { |v|
+        d = draft(Sketchup.active_model)
+        d['wind'] = Wind.clean((d['wind'] || {}).merge('kind' => v))
+      } }
+    end
+
+    def type_item(_model, d, types)
+      form = types[d['type']]['form']
+      list = types.keys.select { |k| types[k]['form'] == form }
+      { id: 'type', kind: :pick, label: 'Type', now: d['type'], value: d['type'], options: list.map { |k| [k, k] }, tip: 'What it is made of and how. The panel has pictures of all types', set: lambda { |v|
+        next if v == d['type']
+        d['type'] = v
+        d['width'] = d['going'] = 0.0
+        d.delete('last')
+        d['steps'] = nil
+      } }
+    end
+
+    def height_item(d, type)
+      { id: 'height', kind: :length, label: 'Height', value: "#{(d['top'] - d['base']).round(1)} mm", tip: 'From the bottom to the top', set: lambda { |v|
+        low = Panel.lowest(type)
+        next (UI.beep; Panel.say("The height has to be at least #{low} mm.")) if v < low || v > 100_000
+        d['top'] = d['base'] + v
+        d['fixed'] = false
+      } }
     end
 
     # Makes these stairs again, inside a step that is open already.

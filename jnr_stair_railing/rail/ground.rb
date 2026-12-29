@@ -46,7 +46,7 @@ module JNRRailing
     # A line has no inside of its own. The railing goes to the side that has a floor at the height of the line:
     # on the platform, not beside it. Returns the record, turned to the other side when that one is better.
     def best_side(model, spec, type, tr)
-      return spec unless model.respond_to?(:raytest) && type['offset'].abs > 0.1
+      return spec unless model.respond_to?(:raytest) && type['offset'].abs > 0.1 && !spec['source']['center']
       other = spec.merge('source' => spec['source'].merge('flip' => !spec['source']['flip']))
       a, b = [spec, other].map { |s| floor_under(model, s, type, tr) }
       b > a + 0.02 ? other : spec

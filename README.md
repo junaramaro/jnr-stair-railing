@@ -10,7 +10,7 @@ groups and components.
 
 - **Stairs and ramps** are drawn by clicking where each run ends, or made from lines or faces
   you already have. Steps, landings and heights are worked out for you.
-- **Railings** follow a stair, a ramp or any drawn line, on either side.
+- **Railings** follow a stair, a ramp or any drawn line, on its left, its right or its centre.
 - **Slab edges** put a profile along the edges of a stair, ramp or slab.
 - **Types and profiles.** Change a type and everything that uses it changes. Draw your own
   profiles as faces.
@@ -37,6 +37,11 @@ flowchart LR
 Pick **Draw stair** and click. The pink preview shows what you will get, and the box says what to do next:
 
 ![The preview of a stair while drawing, with a box that says how many risers are left](docs/images/draw-stair.png)
+
+While you draw, a bar at the top of the view has the settings you need, like the Options Bar in Revit. Click a
+number and type a new one, or pick from a list. It goes away when you leave the command:
+
+![The settings bar: finish, stop, type with its list open, line, offset, width, height and automatic landing](docs/images/settings-bar.jpg)
 
 Everything is on one toolbar and in one panel, which shows the page of what you select:
 
@@ -208,7 +213,7 @@ another kind than those at the ends and corners, and posts and balusters can be 
 
 ## Install
 
-1. Download `dist/jnr_stair_railing_2.21.0.rbz`.
+1. Download `dist/jnr_stair_railing_2.22.0.rbz`.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > JNR Stair and Railing**.
 

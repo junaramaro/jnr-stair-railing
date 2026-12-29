@@ -3,7 +3,7 @@ require 'json'
 
 module JNRRailing
   ROOT = File.dirname(__FILE__).dup.force_encoding('UTF-8').freeze unless const_defined?(:ROOT, false)
-  %w[native library window common focus update types notes ifc pack].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
+  %w[native bar library window common focus update types notes ifc pack].each { |f| require File.join(File.dirname(ROOT), 'shared', "#{f}.rb") }
   Native = JNRStairRailing::Native unless const_defined?(:Native, false)
   PickTool = JNRStairRailing::PickTool unless const_defined?(:PickTool, false)
   %w[kernel trace carry profile library store ends top_end ground reach builder line_link path_edit tools end_tool tip_tool gap_tool panel parts from_parts].each { |f| require File.join(ROOT, "#{f}.rb") }
@@ -30,12 +30,25 @@ module JNRRailing
       Store.save_types(model, Store.types(model)) unless model.get_attribute(DICT, 'types')
     end
 
-    def add_to_stair(model, stair, sides)
+    # Round the post of a spiral stair there is nothing to fall off.
+    def open_sides(stair, sides)
+      wind = JNRStair::Store.spec(stair)['wind']
+      sides.length > 1 && wind && wind['kind'] == 'spiral' && wind['column'] ? [wind['way'] == 'right' ? 'left' : 'right'] : sides
+    end
+
+    # Railings on a stair. Call inside an operation.
+    def put_on(model, stair, sides)
       name = draft(model)['type']
       type = draft_type(model)
-      # Round the post of a spiral stair there is nothing to fall off.
-      wind = JNRStair::Store.spec(stair)['wind']
-      sides = [wind['way'] == 'right' ? 'left' : 'right'] if sides.length > 1 && wind && wind['kind'] == 'spiral' && wind['column']
+      keep_types(model)
+      open_sides(stair, sides).map do |s|
+        spec = { 'type' => name, 'skip' => [], 'source' => { 'kind' => 'stair', 'stair' => stair.persistent_id.to_s, 'side' => s } }.merge(draft_more(model))
+        Builder.create(model, spec, type, Builder.upright(stair.transformation))
+      end
+    end
+
+    def add_to_stair(model, stair, sides)
+      sides = open_sides(stair, sides)
       # One whose path was changed may stand anywhere on the stair, so it does not take up a side.
       taken = Store.railings(model).select { |g| (s = Store.spec(g)['source'])['kind'] == 'stair' && s['path'].nil? && Store.host(model, g, Store.spec(g)) == stair }.map { |g| [Store.spec(g)['source']['side'], g] }.to_h
       # A second railing on the same side would hide inside the first, and the one there may
@@ -44,21 +57,16 @@ module JNRRailing
         Panel.say("#{sides.length > 1 ? 'Both sides have' : 'This side has'} a railing already. Select it to change its type.")
         return Panel.refresh
       end
-      done = Builder.operation(model, 'Add railing') do
-        keep_types(model)
-        (sides - taken.keys).map do |s|
-          spec = { 'type' => name, 'skip' => [], 'source' => { 'kind' => 'stair', 'stair' => stair.persistent_id.to_s, 'side' => s } }.merge(draft_more(model))
-          Builder.create(model, spec, type, Builder.upright(stair.transformation))
-        end
-      end
+      done = Builder.operation(model, 'Add railing') { put_on(model, stair, sides - taken.keys) }
       Panel.say((sides & taken.keys).any? ? 'Railing added to the empty side. The other one was not changed.' : 'Railing added. It follows the stair when the stair changes.') if done
       Panel.refresh
       done
     end
 
-    def add_on_line(model, pts, closed, flip = false)
+    # side: left, center or right of the line, seen along it
+    def add_on_line(model, pts, closed, side = 'left')
       o = pts[0]
-      spec = line_spec(model, pts, closed, flip)
+      spec = line_spec(model, pts, closed, side)
       g = Builder.operation(model, 'Add railing') do
         keep_types(model)
         Builder.create(model, spec, draft_type(model), Geom::Transformation.new(o))
@@ -83,7 +91,7 @@ module JNRRailing
         out = lines.map do |l|
           begin
             at = Geom::Transformation.new(l[:pts][0])
-            spec = Ground.best_side(model, line_spec(model, l[:pts], l[:closed], false, LineLink.link(l)), draft_type(model), at)
+            spec = Ground.best_side(model, line_spec(model, l[:pts], l[:closed], 'left', LineLink.link(l)), draft_type(model), at)
             Builder.create(model, spec, draft_type(model), at)
           rescue RuntimeError => e
             raise if lines.length == 1
@@ -106,10 +114,10 @@ module JNRRailing
       made
     end
 
-    def line_spec(model, pts, closed, flip, link = nil)
+    def line_spec(model, pts, closed, side, link = nil)
       o = pts[0]
       list = pts.map { |p| [p.x - o.x, p.y - o.y, p.z - o.z].map { |v| (v.to_f / MM).round(4) } }
-      src = { 'kind' => 'path', 'pts' => list, 'closed' => closed, 'flip' => flip }
+      src = { 'kind' => 'path', 'pts' => list, 'closed' => closed }.merge(Panel.on_side(side))
       src['line'] = link if link
       { 'type' => draft(model)['type'], 'skip' => [], 'source' => src }.merge(draft_more(model))
     end
@@ -463,7 +471,12 @@ module JNRRailing
         m.add_item(now['above'] ? 'Back to the view before' : 'View from above') { Panel.act('above', nil); Panel.refresh }
       elsif (g = Store.selected(model))
         m.add_item('Edit railing path') { start_path }
-        m.add_item(Store.spec(g)['source']['kind'] == 'stair' ? 'Switch to the other side' : 'Flip to the other side of the line') { Panel.act('flip', nil) }
+        if Store.spec(g)['source']['kind'] == 'stair' then m.add_item('Switch to the other side') { Panel.act('flip', nil) }
+        else
+          sub = m.add_submenu('Side of the line')
+          now = Panel.side_of(Store.spec(g)['source'])
+          RailTool::SIDES.each { |k, t| i = sub.add_item(t) { Panel.act('line_side', k) }; sub.set_validation_proc(i) { k == now ? MF_CHECKED : MF_UNCHECKED } if sub.respond_to?(:set_validation_proc) }
+        end
         Native.type_menu(m, Store.types(model).keys, Store.spec(g)['type']) { |n| Panel.use_type(model, n) }
         m.add_item('Drag the ends of the handrail') { start_tips }
         m.add_item('Add a gate or opening') { start_gap }

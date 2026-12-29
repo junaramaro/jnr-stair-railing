@@ -2,7 +2,7 @@
 
 Every change is checked against this file before it is delivered.
 
-Version checked: 2.21.0, on 28 December 2026.
+Version checked: 2.22.0, on 29 December 2026.
 Checked by the script, the test suites and the live check (section 6), in separate test windows:
 
 - 2.20.0: the panel begins with what most people need, and one button shows all of it. Rare commands are in three groups of the menu. The last run of any stair or ramp can be taken back, also when it is finished. The help explains how two stairs combine. Checked by the script, the test suites and live in SketchUp 2020 and 2027
@@ -161,6 +161,11 @@ Think each command through for all of these people, every time.
 | D54 | A gate is a railing of its own on a line. Whether it fits is checked before anything is changed | Tests |
 | D55 | The stair check only reads. Building codes are behind a "?" there as well and count for nothing in its result | Tests, Read |
 | D56 | Pictures of types are drawn from the type itself, and only sent to the panel while they are shown (`gallery`) | Tests |
+| D57 | The settings bar (`shared/bar.rb`) is drawn in the view while a command runs. It is never a window, so the keyboard stays with the drawing. A tool gets one by having `settings_bar`; no other setting may be only there. `bar_test.rb` | Tests, Live |
+| D58 | A click, Enter or Esc that belongs to the bar never reaches the tool. Enter and Esc first close the setting being typed | Tests |
+| D59 | The bar has only what is needed while drawing, as Revit's Options Bar: finish, stop, type, line, offset, width, height and automatic landing. It is one row in a view of 1200. Offset and free landing are only in the bar, so they do not work while it is off | Tests, Read |
+| D60 | Your own number of risers is kept as `'steps' => { 'n', 'h' }`, the same record combined stairs use, so older versions read it. It holds until the height or riser rule changes. Too few or too many is refused with the range that fits | Tests |
+| D61 | A railing in the centre of its line has `'center' => true` in its `source`. `Builder.on_line` is the only place that turns that into an offset of 0, and its own side offset is added to it. JNR Align and Trim & Extend go through `Builder.lay`, so they need no change | Tests |
 | D48 | Taking back a run is one undo step, and drawing goes on at once. The height, type, railings and lock stay. With one run left the stair stays until the new one is placed. A stair that changes or goes away while it is drawn, as with an undo, is read again. `back_test.rb` | Tests, Live |
 | D45 | The type holds how a railing looks, one railing holds where it stands. What one railing has of its own is only kept when it differs from the type, says "Only this railing", and has a link back (`Panel::OWN`). `as_built` turns it into a type | Tests, Live |
 | D46 | The two bends at the end of a handrail are whole pieces of their own, cut on the mitre. Without a post there it only turns down (`Kernel.tips`) | Tests, Live |
